@@ -33,6 +33,20 @@ test('桌面布局：最小窗口可访问导航、采集、资料、传输与�
     await expect(button('登录')).toBeEnabled()
     const mac = process.platform === 'darwin'
     const windows = process.platform === 'win32'
+    const checkBrand = async () => {
+      const brand = page.locator('.rail-head .brand')
+      await expect(brand.locator('b')).toBeVisible()
+      await expect(brand.locator('b')).toHaveText('Eupho', { useInnerText: true })
+      await expect(brand.locator('img')).toHaveJSProperty('naturalWidth', 1024)
+      const box = (await brand.boundingBox())!
+      const toggle = (await button('收起侧栏').boundingBox())!
+      expect(box.x).toBeLessThan(26)
+      expect(box.x + box.width).toBeLessThan(toggle.x)
+      expect(box.y).toBeGreaterThanOrEqual(48)
+      expect(toggle.y).toBeGreaterThanOrEqual(48)
+    }
+    await expect(page.locator('.art .brand')).toHaveText('Eupho Desktop')
+    await expect(page.locator('.art .brand img')).toHaveJSProperty('naturalWidth', 1024)
     if (windows) {
       await expect(page.getByRole('main')).toHaveAttribute('data-titlebar', 'windows')
       expect(
@@ -87,10 +101,10 @@ test('桌面布局：最小窗口可访问导航、采集、资料、传输与�
     await expect(button('服务器记录')).toHaveCount(0)
     await expect(page.locator('.lb-blank').getByRole('button')).toHaveText(['导入音频', '新建录音'])
     await expect(page.locator('header').getByRole('button', { name: '检查文件' })).toBeVisible()
-    if (mac) {
+    if (mac || windows) {
       await expect(page.locator('.page > header')).toHaveCSS('-webkit-app-region', 'drag')
       await expect(button('收起侧栏')).toHaveCSS('-webkit-app-region', 'no-drag')
-      expect((await page.locator('.rail-head .brand').boundingBox())!.x).toBeGreaterThanOrEqual(86)
+      await checkBrand()
     }
     await snapshot('desk-empty')
     await button('收起侧栏').click()
@@ -145,6 +159,7 @@ test('桌面布局：最小窗口可访问导航、采集、资料、传输与�
     await expect(button('开始录音')).toBeVisible()
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(800, 640))
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(800)
+    if (mac || windows) await checkBrand()
     await snapshot('capture-narrow')
     await button('资料库').click()
     // Check the narrow Windows toolbar on every host. Only Windows exercises
@@ -153,6 +168,7 @@ test('桌面布局：最小窗口可访问导航、采集、资料、传输与�
     const actual = await main.getAttribute('data-titlebar')
     if (!windows) await main.evaluate((el) => el.setAttribute('data-titlebar', 'windows'))
     try {
+      await checkBrand()
       await expect(page.locator('.page > header')).toHaveCSS('-webkit-app-region', 'drag')
       await expect(button('新建录音')).toHaveCSS('-webkit-app-region', 'no-drag')
       const bounds = await page.evaluate(() => {

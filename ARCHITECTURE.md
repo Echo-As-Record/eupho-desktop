@@ -25,7 +25,7 @@ Eupho Desktop 更名保留 [原有内部配置根目录](src/shell/main/environm
 
 ### 运行模式与环境
 
-[构建配置](src/shell/main/environment.ts)将联调目标与用途未确认的自定义目标分开，二者均不可自动清理。正式构建须显式配置受信 HTTPS 来源及实例 ID，使用与开发版不同的资料目录，不继承测试快照、任务或授权。当前未配置正式端点，`normal`、用户输入和环境变量均不能授予生产资格。跨端安排见[服务端 #115](https://github.com/Echo-As-Record/Echo-As-Record/issues/115)。
+[构建配置](src/shell/main/environment.ts)将联调目标与用途未确认的自定义目标分开，二者均不可自动清理。正式构建须显式配置受信 HTTPS 来源及实例 ID，使用与开发版不同的资料目录，不继承测试快照、任务或授权。当前未配置正式端点，`normal`、用户输入和环境变量均不能授予生产资格。跨端安排见[服务端 #115](https://github.com/eupho-project/eupho-server/issues/115)。
 
 复核账号遇到 408、429 或 5xx 时锁定资料。已记住的登录仅保留加密快照，并持久化“必须在线重验”标记；重启后断网也不解除锁定。通过原实例和用户复核才解锁；退出、失效、身份错配仍清除快照。这个规则与收到 PUT 回执途中断流的有限重试分别处理。
 
@@ -55,19 +55,19 @@ Electron 宿主组装模块并校验 IPC；React 展示状态并发出操作意�
 
 #### 应用个人设置
 
-[个人设置](https://github.com/Echo-As-Record/Echo-As-Record/blob/e6d5c953f84d68f9ac3b7cc023b9e11ca088ce9b/API-Standard.md#模块个人设置)和应用启用、数据授权、业务调用分开。仅 `role=app` 且在线目录明确 `has_settings: true` 的应用提供入口，未添加也可配置。主进程只允许读写当前用户的 `/users/me/module-settings/{module_id}`，重新核对实例、身份、模块及契约指纹。`settings_revision` 不与文档、授权或契约修订混用。
+[个人设置](https://github.com/eupho-project/eupho-server/blob/e6d5c953f84d68f9ac3b7cc023b9e11ca088ce9b/API-Standard.md#模块个人设置)和应用启用、数据授权、业务调用分开。仅 `role=app` 且在线目录明确 `has_settings: true` 的应用提供入口，未添加也可配置。主进程只允许读写当前用户的 `/users/me/module-settings/{module_id}`，重新核对实例、身份、模块及契约指纹。`settings_revision` 不与文档、授权或契约修订混用。
 
 [声明校验](src/contracts/module-settings.ts)只接受 1–32 个平面字段，标题和说明按纯文本显示。声明最多 16 KiB，完整设置值最多 8 KiB，请求最多 16 KiB。保存前重读当前设置，拒绝不匹配的原修订；只发送完整有效值和原设置修订。成功还要核对模块、声明、值与新修订。冲突、超时或回执不确定时，[设置窗口](src/ui/apps/AppSettings.tsx)先重读供对照，不自动重放写入；声明改变则锁定。设置不进入诊断、URL、文档草稿或本机持久缓存，保存不触发授权、重算或业务重放。
 
 [独立实验模块](experiments/preview-02/README.md)只验证 `dated_list`。它不在 `src` 下，不复用正式登录、资料库、IPC 或传输队列。模拟 HTTP、临时草稿和测试控制不构成正式安全能力；正式网络层仍只接受既有 HTTPS 目标。
 
-按[服务端澄清](https://github.com/Echo-As-Record/Echo-As-Record/issues/116#issuecomment-7921644453)和[新版术语提案 #117](https://github.com/Echo-As-Record/Echo-As-Record/pull/117)，记录可由获授权用户修改、删除。显式重新处理产生新批次并保留旧结果，失败重试不重复提交。按更新时间查询不能保证发现删除；按时间范围刷新时拿齐全部分页再替换缓存，跨日活动去重，失败或撤权不等于空集合。撤权后停止展示旧内容。
+按[服务端澄清](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-7921644453)和[新版术语提案 #117](https://github.com/eupho-project/eupho-server/pull/117)，记录可由获授权用户修改、删除。显式重新处理产生新批次并保留旧结果，失败重试不重复提交。按更新时间查询不能保证发现删除；按时间范围刷新时拿齐全部分页再替换缓存，跨日活动去重，失败或撤权不等于空集合。撤权后停止展示旧内容。
 
 ## 新增采集器
 
 平台在主进程静态组装[文件导入](src/collectors/file-import/index.ts)和[麦克风](src/collectors/microphone/index.ts)。[宿主](src/modules/capture/index.ts)管理启用状态、开始时的空间、任务身份和交付。[采集中心](src/ui/CaptureCenter.tsx)按清单显示单次导入与持续录音两种面板。新来源要声明标识、运行模式、权限和产物，注册独立界面和受限采集能力，不能取得数据库、令牌或任意路径的写入权限。
 
-两者通过同一 [AudioArtifact](src/contracts/capture.ts) → `LocalStore.submit` 提交；文件导入核对已选文件指纹，录音校验 WAV 头和帧数。`type=audio`、`source_type=microphone`、`source_id=null`（不猜测具体硬件）、`media_type=audio/wav`、`format=null`。任务与段号只进入本地索引，麦克风文件名用原始数据 ID，不附加公共字段。手机自产的原始数据保留 `phone`，不能通过重新导入替代原身份。见[手机提案核对](https://github.com/Echo-As-Record/EarRecorder/pull/27#issuecomment-7837383195)。
+两者通过同一 [AudioArtifact](src/contracts/capture.ts) → `LocalStore.submit` 提交；文件导入核对已选文件指纹，录音校验 WAV 头和帧数。`type=audio`、`source_type=microphone`、`source_id=null`（不猜测具体硬件）、`media_type=audio/wav`、`format=null`。任务与段号只进入本地索引，麦克风文件名用原始数据 ID，不附加公共字段。手机自产的原始数据保留 `phone`，不能通过重新导入替代原身份。见[手机提案核对](https://github.com/eupho-project/EarRecorder/pull/27#issuecomment-7837383195)。
 
 录音时按任务 ID 接收有界 PCM 块。[AudioWorklet](src/ui/pcm.worklet.ts) 用音频图帧序和一次性时钟锚点标定采样时间，不以主进程收到数据的时刻推算起点。每块 100 毫秒，最多 20 块未确认，严重积压仍会停止。[流式写 WAV](src/infrastructure/audio/recorder.ts)按帧数封段，最多两个待封段和一个当前段，后台串行建档，明显缺口另起一段。关窗和退出先请求渲染端停轨排空；等待 5 秒超时或崩溃则尝试封存已收到的数据并提示检查。异常退出仍无法保证末段完整。
 
@@ -163,7 +163,7 @@ Identity 只允许已认证、未退出、未收到失效通知且能确认仍�
 2. 未登录导入，依次登录 A、B；文件不自动归属或上传。明确授权给 A 后切换 B，任务不得改投。
 3. 录音中禁止切换账号。A 完成分段并重启后切到 B，B 无法从列表、原始数据 ID、最近记录或导出入口取得 A 的副本；A 重新登录后能核对原件。
 4. 同实例不同用户、不同实例相同用户 ID 分别保存同 ID 不同内容；查询、下载、删除和回执均不影响另一空间。
-5. 模拟 A → B → A 切换与迟到回执，确认旧响应无效，原任务可按幂等规则恢复。服务端处理任务和衍生结果的验证另见 [EAR #114](https://github.com/Echo-As-Record/Echo-As-Record/issues/114#issuecomment-7830296986)。
+5. 模拟 A → B → A 切换与迟到回执，确认旧响应无效，原任务可按幂等规则恢复。服务端处理任务和衍生结果的验证另见 [EAR #114](https://github.com/eupho-project/eupho-server/issues/114#issuecomment-7830296986)。
 
 6. 确认归属前取消、切换目标或制造同 ID 冲突，未归属资料保持不变。确认成功后模拟上传失败并重启，资料只在原账号空间可见，原件及采集字段不变。
 7. 使用可控时钟验证断网后有效会话可读、到期即锁定、主动退出不可离线恢复；重连时模拟会话撤销，不恢复旧任务。

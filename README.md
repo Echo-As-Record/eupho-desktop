@@ -1,8 +1,8 @@
-# Eupho Desktop
+# <img src="src/ui/public/eupho.svg" width="36" height="36" alt="" /> Eupho Desktop
 
 Euphonium（简称 **Eupho**）的 macOS 和 Windows 桌面客户端。录音、导入音频、整理本机资料，或登录后上传文件、使用服务器提供的应用。
 
-原 EAR Desktop 已更名为 Eupho Desktop。新版工作台由 [PR #17](https://github.com/Echo-As-Record/eupho-desktop/pull/17) 合入 `dev`；当前仍为内测版。仓库地址已改为 `Echo-As-Record/eupho-desktop`，不需要重建账号、重新上传资料或手动改名数据目录。
+原 EAR Desktop 已更名为 Eupho Desktop。新版工作台由 [PR #17](https://github.com/eupho-project/eupho-desktop/pull/17) 合入 `dev`；当前仍为内测版。仓库地址已改为 [eupho-project/eupho-desktop](https://github.com/eupho-project/eupho-desktop)，不需要重建账号、重新上传资料或手动改名数据目录。
 
 ## 演示：登录并上传合成音频
 
@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-首轮可能需要从 GitHub 下载 Electron。默认连接[服务端指定的 HTTPS 测试实例](https://github.com/Echo-As-Record/Echo-As-Record/pull/111#issuecomment-7830321856)。**禁止使用个人密码、录音、姓名或私人文件名。** 测试库不保证长期保留或定期清理。
+首轮可能需要从 GitHub 下载 Electron。默认连接[服务端指定的 HTTPS 测试实例](https://github.com/eupho-project/eupho-server/pull/111#issuecomment-7830321856)。**禁止使用个人密码、录音、姓名或私人文件名。** 测试库不保证长期保留或定期清理。
 
 1. 先核对页面显示的服务地址。没有账号时，点「注册账号」，输入测试用户名、可选展示名和两遍专用密码。注册成功不自动登录，返回登录表单重新输入密码。注册关闭时请联系该实例管理员。
 2. 连接成功后输入账号密码登录。仅在私人电脑勾选「记住登录」（默认关闭）。客户端核对 `normal`、已绑定实例 ID、协议和当前用户。优先使用 `dev0-2`；仅支持 `dev0-1` 的旧目标可登录并处理原件，不提供应用。系统安全存储不可用时提示仅本次登录，不保存明文密码或令牌。
@@ -41,7 +41,7 @@ macOS 和 Windows 的窗口控制按钮直接显示在工作台左上角和右�
 ## 使用声明式应用
 
 1. 登录后点「添加应用」，按名称或说明搜索已添加和可添加的应用。只展示当前服务器为本账号提供的应用，不展示处理器和采集器。没有应用时先核对部署；目录读取失败请刷新，不需要安装 Preview。
-2. 首次添加不批准额外权限。以[随手清单](https://github.com/Echo-As-Record/ear-package-template/blob/9ccaba5056e92d48428261c74e76233397280366/modules/daylist/page.json)为例：点日期标题打开月历，选择空白日期。点「添加事项」新增，点已有内容直接编辑；`⌘ / Ctrl + Enter` 新增一项，`Alt + ↑ / ↓`、拖动手柄或方向按钮可排序。移除后可撤销。「本机草稿已保存」不代表已提交；点「保存清单」，切换到资料再打开清单，核对日期、顺序和内容。保存空清单与「更多操作」中的整份删除不同；都不需要读取记录。
+2. 首次添加不批准额外权限。以[随手清单](https://github.com/eupho-project/eupho-package-template/blob/9ccaba5056e92d48428261c74e76233397280366/modules/daylist/page.json)为例：点日期标题打开月历，选择空白日期。点「添加事项」新增，点已有内容直接编辑；`⌘ / Ctrl + Enter` 新增一项，`Alt + ↑ / ↓`、拖动手柄或方向按钮可排序。移除后可撤销。「本机草稿已保存」不代表已提交；点「保存清单」，切换到资料再打开清单，核对日期、顺序和内容。保存空清单与「更多操作」中的整份删除不同；都不需要读取记录。
 3. 只读列表只展示结果，没有编辑按钮或草稿。若读取需要额外权限，点「查看所需权限」后核对系统提示；同意后仍须主动刷新。「全部记录」包括未来类型。生成任务已受理不等于已完成。
 4. 点右上角「⋯ → 应用权限」或应用目录对应行的「详情与权限」，可撤回额外授权并保留应用，也可移除应用并清空授权。应用本身不在线时，只要仍能连接服务器，就能在「未启用的应用授权」中撤销。移除不会删除服务端文档。重新添加仍有授权的停用应用时，先确认是否清空旧授权。
 5. 可编辑应用使用本机加密草稿，系统安全存储不可用时不打开编辑页。草稿按服务器、账号、模块、页面与日期区分，契约不匹配时锁定；旧版安装身份下的草稿原样保留，不按名称或日期自动迁入。版本冲突时先对照服务器内容，再决定如何处理旧稿；结果未知时不要重复提交。离线不能打开新应用或向服务器提交。
@@ -74,7 +74,7 @@ macOS 和 Windows 的窗口控制按钮直接显示在工作台左上角和右�
 
 - 按账号查看排队、发送、等待重试、暂停和需要处理的任务。上传进度表示客户端读取的文件字节，不等于服务器已保存。全局暂停跨账号生效；单任务可暂停、恢复或取消。已发出的字节无法撤回，取消不代表服务端未收到文件。上传中断后按原 ID 重试，不支持字节断点续传。
 - 自动上传按当前账号和采集器分别授权。打开时核对原生确认框的服务器和账号。只对新产生的账号资料入队，不补传旧资料或未归属文件。关闭后暂停尚未完成的对应自动任务，再开启不恢复旧任务。离线时任务留在本地；联网并重新核验后恢复，录音期间不启动新后台任务。
-- **当前内测构建对所有目标禁止自动清理**，包括自定义 `normal` 实例。`normal` 只表明业务实际执行，不是正式存储承诺。正式目标、数据保留和发布规则在[服务端 #115](https://github.com/Echo-As-Record/Echo-As-Record/issues/115)协调。只有将来明确受信的正式配置才可启用 7、30 或 90 天复核策略，默认仍永久保留。
+- **当前内测构建对所有目标禁止自动清理**，包括自定义 `normal` 实例。`normal` 只表明业务实际执行，不是正式存储承诺。正式目标、数据保留和发布规则在[服务端 #115](https://github.com/eupho-project/eupho-server/issues/115)协调。只有将来明确受信的正式配置才可启用 7、30 或 90 天复核策略，默认仍永久保留。
 
 ## 采集中心
 
@@ -126,7 +126,7 @@ Desktop 负责采集、导入、本地副本的基础管理和服务端交互。
 
 Desktop 当前支持内置采集器和受限的声明式应用。客户端不安装第三方可执行代码，不开放外部采集器或处理器管理。
 
-按 [D002](DECISIONS.md#d002) 和[服务端修订](https://github.com/Echo-As-Record/Echo-As-Record/issues/114#issuecomment-7906376316)，外部程序只能提交原始数据，不直接写入记录（Record）。应用按授权使用原始数据和记录；跨多份原始数据的活动（Activity）由相应应用管理。应用界面采用[声明式渲染方向 D010](DECISIONS.md#d010)。
+按 [D002](DECISIONS.md#d002) 和[服务端修订](https://github.com/eupho-project/eupho-server/issues/114#issuecomment-7906376316)，外部程序只能提交原始数据，不直接写入记录（Record）。应用按授权使用原始数据和记录；跨多份原始数据的活动（Activity）由相应应用管理。应用界面采用[声明式渲染方向 D010](DECISIONS.md#d010)。
 
 [Preview 0.2 独立实验](experiments/preview-02/README.md)使用合成数据验证个人日报与排练曲单共用一个渲染器。它有自己的依赖、运行目录和回环模拟服务，不是日常使用或正式构建的前置条件。
 
@@ -140,7 +140,7 @@ Identity、Capture、Raw Data 和 Transfer 管理资料链路，Apps 负责应�
 
 - [ ] 从 Desktop 采集或导入，离线保存原件和 14 个采集字段。重启客户端后能找到原件；修改展示名不改变原始文件名和采集字段。
 - [x] 登录指定实例和账号上传。首次保存返回 `201`，核对回执；模拟响应丢失后按原 ID 和原内容重试，返回 `200` 和原回执，不重复建档。沿用同一 ID 但改动采集说明时，返回 `409`，不覆盖原件。
-- [x] [Staging 应用重启前后复查](https://github.com/Echo-As-Record/Echo-As-Record/issues/115#issuecomment-7905052155)：同一账号查询列表及详情，核对原始数据 ID、14 个字段、回执和独立下载。未补传，不代表数据库重启或灾备恢复。
+- [x] [Staging 应用重启前后复查](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-7905052155)：同一账号查询列表及详情，核对原始数据 ID、14 个字段、回执和独立下载。未补传，不代表数据库重启或灾备恢复。
 - [x] 从服务端下载到独立位置，不复用本地副本；与上传前的原件逐字节比较，确认大小和 SHA-256 一致。
 - [ ] 断网或回执不可信时保留本地原件。切换实例或账号时旧任务暂停，不向新目标发送。
 
@@ -148,6 +148,6 @@ Identity、Capture、Raw Data 和 Transfer 管理资料链路，Apps 负责应�
 
 ## 协作与验证
 
-- 当前联调依据 [Core 0.11.0 的 HTTP 契约](https://github.com/Echo-As-Record/Echo-As-Record/blob/e6d5c953f84d68f9ac3b7cc023b9e11ca088ce9b/API-Standard.md)，以目标实例的 `/info`、OpenAPI 和登录后的实际目录为准。[新版示例](https://github.com/Echo-As-Record/Echo-As-Record/issues/116#issuecomment-8095546131)按完整模块 ID 隔离。新版随手清单不继承旧模块的资料、草稿或权限。
+- 当前联调依据 [Core 0.11.0 的 HTTP 契约](https://github.com/eupho-project/eupho-server/blob/e6d5c953f84d68f9ac3b7cc023b9e11ca088ce9b/API-Standard.md)，以目标实例的 `/info`、OpenAPI 和登录后的实际目录为准。[新版示例](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-8095546131)按完整模块 ID 隔离。新版随手清单不继承旧模块的资料、草稿或权限。
 - 当前 HTTPS 联调实例已切换为 `normal`，仅用合成数据。禁止使用原 HTTP 入口。EarLink 签收、Mock 回执或未知模式均不能作为清理本地原件的依据。
-- [新版完整数据交换 #112](https://github.com/Echo-As-Record/Echo-As-Record/issues/112) 和[旧版迁移 #113](https://github.com/Echo-As-Record/Echo-As-Record/issues/113) 分开讨论，不阻塞首期单文件上传。此分支不执行用户数据迁移或清理。
+- [新版完整数据交换 #112](https://github.com/eupho-project/eupho-server/issues/112) 和[旧版迁移 #113](https://github.com/eupho-project/eupho-server/issues/113) 分开讨论，不阻塞首期单文件上传。此分支不执行用户数据迁移或清理。

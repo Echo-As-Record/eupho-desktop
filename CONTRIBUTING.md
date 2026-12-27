@@ -1,10 +1,12 @@
 # Eupho Desktop 开发与验收
 
-先读 [README](README.md)、[架构](ARCHITECTURE.md)、[决策](DECISIONS.md)和[服务端维护的三端规范](https://github.com/Echo-As-Record/Echo-As-Record/blob/67e7841f3cfd9ed5a6c96b4894a6e8e5b0860f5d/EAR-Engineering-Standard.md)。日常从最新 `dev` 创建短期分支；桌面重写已通过 [PR #17](https://github.com/Echo-As-Record/eupho-desktop/pull/17) 合入 `dev`。`main` 仅供发布。
+先读 [README](README.md)、[架构](ARCHITECTURE.md)、[决策](DECISIONS.md)和[服务端维护的三端规范](https://github.com/eupho-project/eupho-server/blob/67e7841f3cfd9ed5a6c96b4894a6e8e5b0860f5d/EAR-Engineering-Standard.md)。日常从最新 `dev` 创建短期分支；桌面重写已通过 [PR #17](https://github.com/eupho-project/eupho-desktop/pull/17) 合入 `dev`。`main` 仅供发布。
 
 ## 本地开发
 
-旧仓库的本地克隆可执行 `git remote set-url origin git@github.com:Echo-As-Record/eupho-desktop.git`（HTTPS 用户使用 `https://github.com/Echo-As-Record/eupho-desktop.git`）。不必改名工作目录。项目包名为 `eupho-desktop`，产品名为 `Eupho Desktop`。
+旧仓库的本地克隆可执行 `git remote set-url origin git@github.com:eupho-project/eupho-desktop.git`（HTTPS 用户使用 `https://github.com/eupho-project/eupho-desktop.git`）。不必改名工作目录。项目包名为 `eupho-desktop`，产品名为 `Eupho Desktop`。
+
+登录页、侧栏和页面图标共用 [Eupho 矢量标识](src/ui/public/eupho.svg)。替换时同步导出 [Dock 图标](src/ui/public/eupho-dock.png)（1024 × 1024 透明底、主体 824 × 824 居中）与 [Windows 窗口图标](src/ui/public/eupho.ico)（16、20、24、32、40、48、64、96、128、256 像素）。Vite 直接复制这些资源，不在启动时联网取图。安装包图标、签名及安装身份在发行阶段另验。
 
 使用 Node.js 24 LTS（CI 基线）或 26，执行 `npm ci`。依赖变更一并提交锁文件。Electron 运行时在首次启动或窗口测试时下载，需能访问官方发布页；无需另装浏览器。若默认缓存不可写，可在当前终端将 `npm_config_cache` 和 `electron_config_cache` 分别指向仓库下的 `.cache/npm` 和 `.cache/electron`。
 
@@ -39,7 +41,7 @@
 
 阶段 6 的[传输中心测试](tests/e2e/transfer.spec.ts)使用独立目录和模拟服务器。真实往返须另外授权：使用测试账号与合成音频，记下原始数据 ID 和 SHA-256，核对首次 201、相同 ID 重试 200 与原回执、同 ID 异内容 409；重新登录后检查列表、详情和独立下载的逐字节一致性。共享测试库不得开启自动清理，重启服务端需预先与负责人协调。只报告状态和合成数据校验结果，不公开凭据。
 
-新版人读术语参照[三端术语提案 #117](https://github.com/Echo-As-Record/Echo-As-Record/blob/4af554a234c4f085a4f02265b049a150c4b95c70/docs/proposals/glossary-record-activity.md)。原始数据指文件和采集信息，原件仅指文件本身。提案已合入 `dev`，不等于新接口已冻结。修改设置时须同时检查[统一入口和快捷入口](tests/e2e/settings.spec.ts)，不能创建第二套授权状态。
+新版人读术语参照[三端术语提案 #117](https://github.com/eupho-project/eupho-server/blob/4af554a234c4f085a4f02265b049a150c4b95c70/docs/proposals/glossary-record-activity.md)。原始数据指文件和采集信息，原件仅指文件本身。提案已合入 `dev`，不等于新接口已冻结。修改设置时须同时检查[统一入口和快捷入口](tests/e2e/settings.spec.ts)，不能创建第二套授权状态。
 
 阶段 4 用[本机资料窗口测试](tests/e2e/library.spec.ts)模拟系统确认、文件选择、回收站和首次发送失败；[存储故障测试](tests/unit/library.test.ts)构造提交前后状态，核对唯一可见空间及待传意图。验收真实回收站须另用可丢弃的合成资料。传输替身只验证统一的请求边界，不证明真实 EarLink 可用。
 

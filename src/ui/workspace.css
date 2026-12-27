@@ -41,13 +41,13 @@
   padding: 0 0 0 8px;
 }
 .rail-head .brand {
-  gap: 8px;
-  font-size: 18px;
-  letter-spacing: -0.45px;
+  gap: 9px;
+  font-size: 20px;
+  letter-spacing: -0.65px;
 }
-.rail-head .brand svg {
-  width: 29px;
-  height: 29px;
+.rail-head .brand img {
+  width: 32px;
+  height: 32px;
 }
 .rail-head .brand span {
   display: none;
@@ -779,32 +779,10 @@ kbd {
   }
 }
 
-/* macOS draws the native controls over the top left of the web contents. */
+/* Keep the wordmark below the window controls, including at minimum width. */
 main[data-titlebar='mac'] {
-  --window-controls: 86px;
-
-  .art {
-    padding-top: max(54px, 6vh);
-  }
-  .rail-head {
-    /* Leave room for the controls, including the sidebar's own padding. */
-    padding-left: calc(var(--window-controls) - 9px);
-  }
-  .rail-head .brand {
-    gap: 6px;
-    font-size: 16px;
-  }
-  .rail-head .brand svg {
-    width: 24px;
-    height: 24px;
-  }
-  @media (max-width: 1000px) {
-    .rail-head .brand b {
-      display: none;
-    }
-  }
   .workspace[data-collapsed='true'] {
-    --sidebar-width: var(--window-controls);
+    --sidebar-width: 86px;
   }
   .workspace[data-collapsed='true'] .rail-head {
     height: 80px;
@@ -833,6 +811,13 @@ main[data-titlebar='windows'] {
 }
 
 main:is([data-titlebar='mac'], [data-titlebar='windows']) {
+  .art {
+    padding-top: max(60px, 7vh);
+  }
+  .workspace[data-collapsed='false'] .rail-head {
+    height: 96px;
+    padding: 44px 0 0 6px;
+  }
   &:not(:has(dialog[open], :popover-open)) :is(.art, .rail-head, .page > header) {
     -webkit-app-region: drag;
     user-select: none;

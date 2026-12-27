@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+  <title>Eupho</title>
+  <defs>
+    <linearGradient id="jade" x1="0.2" y1="0" x2="0.75" y2="1">
+      <stop stop-color="#12b992"/>
+      <stop offset="0.55" stop-color="#008472"/>
+      <stop offset="1" stop-color="#00535c"/>
+    </linearGradient>
+    <linearGradient id="signal" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#79f5be"/>
+      <stop offset="0.78" stop-color="#f8fffc"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="32" fill="url(#jade)"/>
+  <rect x="1" y="1" width="126" height="126" rx="31" stroke="#fff" stroke-opacity=".13" stroke-width="2" fill="none"/>
+  <g transform="rotate(-9 64 64)" fill="none" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="url(#signal)" d="M30 64H43C51 64 51 48 57 48S64 80 71 80S77 64 85 64H96"/>
+    <path stroke="#f8fffc" d="M95 64Q101 64 99 55C95 37 78 26 59 28A36.5 36.5 0 1 0 94 86"/>
+  </g>
+</svg>

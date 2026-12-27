@@ -1,4 +1,6 @@
 import { test, expect, _electron as electron } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import type { DesktopBridge } from '../../src/contracts/desktop'
 
 declare global {
@@ -18,6 +20,18 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
     expect(new URL(page.url()).protocol).toBe('file:')
     await expect(page.getByRole('main', { name: 'Eupho Desktop' })).toBeAttached()
     await expect(page.getByRole('heading', { name: '登录 Eupho' })).toBeVisible()
+    const ui = new URL(page.url())
+    const icon = fileURLToPath(new URL('eupho-dock.png', ui))
+    expect(
+      await desktop.evaluate(
+        ({ nativeImage }, path) => nativeImage.createFromPath(path).getSize(),
+        icon,
+      ),
+    ).toEqual({ width: 1024, height: 1024 })
+    const ico = await readFile(new URL('eupho.ico', ui))
+    expect(ico.readUInt32LE(0)).toBe(0x10000)
+    const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico[6 + i * 16] || 256)
+    expect(sizes).toEqual(expect.arrayContaining([16, 32, 48, 256]))
     expect(
       await desktop.evaluate(({ app }) => [
         app.getName(),

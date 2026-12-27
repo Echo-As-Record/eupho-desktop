@@ -5,7 +5,8 @@ import { pathToFileURL } from 'node:url'
 import { registerDesktop } from './desktop'
 import { build, desktopName, profileFor, profileRoot, storageName } from './environment'
 
-const page = join(__dirname, '../../ui/index.html')
+const ui = join(__dirname, '../../ui')
+const page = join(ui, 'index.html')
 let current: BrowserWindow | null = null
 let host: Awaited<ReturnType<typeof registerDesktop>>
 let closing = false
@@ -71,6 +72,7 @@ async function createWindow() {
       trafficLightPosition: { x: 14, y: 20 },
     }),
     ...(process.platform === 'win32' && {
+      icon: join(ui, 'eupho.ico'),
       titleBarStyle: 'hidden' as const,
       titleBarOverlay: windowsControls(),
       autoHideMenuBar: true,
@@ -134,6 +136,7 @@ app.on('window-all-closed', () => {
 
 async function initialize() {
   app.setName(desktopName)
+  if (process.platform === 'darwin') app.dock?.setIcon(join(ui, 'eupho-dock.png'))
   host = await registerDesktop(
     join(app.getPath('userData'), profileFor(build).directory),
     pathToFileURL(page).href,
