@@ -3,6 +3,7 @@ import type { DesktopBridge } from '../../contracts/desktop'
 
 const bridge: DesktopBridge = {
   state: () => ipcRenderer.invoke('ear:state'),
+  setTheme: (theme) => ipcRenderer.invoke('ear:setTheme', theme),
   connect: () => ipcRenderer.invoke('ear:connect'),
   discover: (origin) => ipcRenderer.invoke('ear:discover', origin),
   configure: (origin, id) => ipcRenderer.invoke('ear:configure', origin, id),
@@ -38,6 +39,9 @@ const bridge: DesktopBridge = {
   remoteDetail: (id) => ipcRenderer.invoke('ear:remoteDetail', id),
   download: (id) => ipcRenderer.invoke('ear:download', id),
   cancelDownload: () => ipcRenderer.invoke('ear:cancelDownload'),
+  processors: () => ipcRenderer.invoke('ear:processors'),
+  changeProcessor: (id, revision, action) =>
+    ipcRenderer.invoke('ear:changeProcessor', id, revision, action),
   appsList: () => ipcRenderer.invoke('ear:appsList'),
   appOpen: (id) => ipcRenderer.invoke('ear:appOpen', id),
   appChange: (id, delivery, policy, action) =>

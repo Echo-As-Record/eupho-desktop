@@ -214,16 +214,17 @@ export function Workspace({
     <div className="workspace" data-collapsed={collapsed}>
       <div className="sidebar">
         <div className="rail-head">
-          <Brand />
           <button
             type="button"
             className="plain rail-switch"
             aria-label={toggleLabel}
+            aria-expanded={!collapsed}
             title={toggleLabel}
             onClick={() => setCollapsed(!collapsed)}
           >
             <Icon name="sidebar" size={17} />
           </button>
+          <Brand />
         </div>
         <nav aria-label="主导航">
           <button

@@ -38,6 +38,7 @@ Eupho Desktop 更名保留 [原有内部配置根目录](src/shell/main/environm
 | Raw Data 原始数据 | 不可变的 14 个字段、原件、本地副本索引及展示名 | 按空间保存、查询、校验和读取。区分首次创建与保留身份的接收。数据本身没有全局“已上传”标志。 |
 | Transfer 传输管理 | 上传授权、目标、队列、进度、重试和回执 | 按任务读取指定副本，通过 Identity 核对目标，负责上传与下载。设备签收不等于服务端持久化。 |
 | Apps 声明式宿主 | 当前账号、模块 ID、契约指纹、短期页面票据、文档基线 | 经身份模块调用已登记服务，向渲染器返回白名单投影，不提供任意请求或文件接口。 |
+| Processors 个人授权 | 在线声明、当前生效范围和本人授权上限 | 仅依赖契约与 Identity。主进程重读并确认授权或撤销，不访问上传队列或本机原件。 |
 
 Electron 宿主组装模块并校验 IPC；React 展示状态并发出操作意图。业务模块通过公开能力接口协作，文件系统、SQLite、HTTP、系统凭据和原生采集由适配器实现。Capture 和 Transfer 都可使用 Raw Data，但 Raw Data 不调用 Transfer，保存成功本身不触发上传授权。
 
@@ -55,6 +56,8 @@ Electron 宿主组装模块并校验 IPC；React 展示状态并发出操作意�
 
 #### 应用个人设置
 
+以下描述当前实现。下一版设置界面按 [D011](DECISIONS.md#d011) 改用 WebView，现有声明不能直接作为可执行页面加载。
+
 [个人设置](https://github.com/eupho-project/eupho-server/blob/e6d5c953f84d68f9ac3b7cc023b9e11ca088ce9b/API-Standard.md#模块个人设置)和应用启用、数据授权、业务调用分开。仅 `role=app` 且在线目录明确 `has_settings: true` 的应用提供入口，未添加也可配置。主进程只允许读写当前用户的 `/users/me/module-settings/{module_id}`，重新核对实例、身份、模块及契约指纹。`settings_revision` 不与文档、授权或契约修订混用。
 
 [声明校验](src/contracts/module-settings.ts)只接受 1–32 个平面字段，标题和说明按纯文本显示。声明最多 16 KiB，完整设置值最多 8 KiB，请求最多 16 KiB。保存前重读当前设置，拒绝不匹配的原修订；只发送完整有效值和原设置修订。成功还要核对模块、声明、值与新修订。冲突、超时或回执不确定时，[设置窗口](src/ui/apps/AppSettings.tsx)先重读供对照，不自动重放写入；声明改变则锁定。设置不进入诊断、URL、文档草稿或本机持久缓存，保存不触发授权、重算或业务重放。
@@ -62,6 +65,20 @@ Electron 宿主组装模块并校验 IPC；React 展示状态并发出操作意�
 [独立实验模块](experiments/preview-02/README.md)只验证 `dated_list`。它不在 `src` 下，不复用正式登录、资料库、IPC 或传输队列。模拟 HTTP、临时草稿和测试控制不构成正式安全能力；正式网络层仍只接受既有 HTTPS 目标。
 
 按[服务端澄清](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-7921644453)和[新版术语提案 #117](https://github.com/eupho-project/eupho-server/pull/117)，记录可由获授权用户修改、删除。显式重新处理产生新批次并保留旧结果，失败重试不重复提交。按更新时间查询不能保证发现删除；按时间范围刷新时拿齐全部分页再替换缓存，跨日活动去重，失败或撤权不等于空集合。撤权后停止展示旧内容。
+
+### 处理器授权方案
+
+[设置 → 自动处理](src/ui/ProcessorSettings.tsx)通过[授权宿主](src/modules/processors/index.ts)合并[在线目录与我的授权](https://github.com/eupho-project/eupho-server/blob/abe60cc1fad7d1c91c96e212fc49dddd3ba83edc/API-Standard.md#目录与授权)的 `processor` 项，按实例、账号、完整模块 ID 隔离。[声明校验](src/infrastructure/http/processors.ts)区分在线 `granted_inputs`（当前有效范围）、个人授权的 `granted_inputs`（已批准上限）与 `inputs`（完整请求范围）。不从目录缺项推断撤权。
+
+- `processors` 只读；`changeProcessor` 只接收 ID、修订和操作。首次授权或扩大范围由宿主重读在线声明，展示完整输入条件、输出、模块身份及版本，原生确认后按在线修订提交 `confirm_inputs: true`。遇到未知输入条件或确认正文超过 1800 个 UTF-16 码元或 22 行，不批准。不自动开启上传，不补处理历史文件。
+- 撤销独立重读本人授权，按该修订发出无请求体的 `DELETE`。处理器离线或声明无法解析时，只要 Core 可达且能核对本人授权身份与修订，仍可撤销。已领取任务仍可完成。客户端断网不排队写入。超时或冲突先重读，不自动重发。
+
+**待跨端确认，尚未实现：**
+
+- 「自动处理」是否每个处理器只用一个开关？关是撤销还是暂停？如果旧范围仍然生效、扩权待确认，建议保留“部分已授权”提示，单独确认新增范围，不让开关暗示已全部批准。
+- 应用内是否需要单独的处理器开关？例如会议纪要和日报都使用转写记录，关闭纪要中的转写，日报是否仍能使用后续转写结果？需要区分跳转到账号授权、应用只控制是否使用结果、Core 独立维护每个应用与处理器的授权。现有处理器授权没有应用维度，不能用账号撤权模拟局部关闭。参见 [Server #114](https://github.com/eupho-project/eupho-server/issues/114) 和 [#161 的宿主权限提案](https://github.com/eupho-project/eupho-server/issues/161)。
+- 模块提供设置页，Desktop 与 Phone 各自提供隔离容器。建议页面仅请求读取和保存设置，由宿主绑定实例、账号及模块，经 Core 按 `settings_revision` 读写。冲突保留编辑供对照，不自动覆盖。页面包或受控 HTTPS 的选择、版本与完整性、桥接格式、主题和离线行为待对齐。
+- 处理器个人设置建议沿用 [WebView 方向](DECISIONS.md#d011)。宿主只允许当前页面读写所绑定模块的个人设置，不暴露 `window.ear`、授权接口或任意网络访问。授权、扩权和撤销由原生界面确认；关闭、切换身份或撤权后使旧页面和在途请求结果失效。页面来源校验、隔离存储和消息白名单须在实现前确定。
 
 ## 新增采集器
 

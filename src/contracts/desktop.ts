@@ -1,4 +1,5 @@
 import type { Failure } from './errors'
+import type { ProcessorAccess, ProcessorAction } from './processors'
 import type { PersonalSettings, SettingsChange } from './module-settings'
 import type {
   AppSummary,
@@ -106,7 +107,9 @@ export type ImportForm = {
   voiceRecorder: boolean
   note: string
 }
+export type Theme = 'system' | 'light' | 'dark'
 export type Snapshot = {
+  theme: Theme
   info: Info | null
   user: User | null
   items: Item[]
@@ -125,6 +128,7 @@ export type Reply<T> = { ok: true; value: T } | Failure
 export type AuditResult = { snapshot: Snapshot; incomplete: number; orphaned: number }
 export interface DesktopBridge {
   state(): Promise<Reply<Snapshot>>
+  setTheme(theme: Theme): Promise<Reply<Theme>>
   connect(): Promise<Reply<Info>>
   discover(origin: string): Promise<Reply<Info>>
   configure(origin: string, instanceId: string): Promise<Reply<Snapshot>>
@@ -151,6 +155,8 @@ export interface DesktopBridge {
   remoteDetail(id: string): Promise<Reply<RemoteItem>>
   download(id: string): Promise<Reply<Receipt | null>>
   cancelDownload(): Promise<Reply<void>>
+  processors(): Promise<Reply<ProcessorAccess[]>>
+  changeProcessor(id: string, revision: string, action: ProcessorAction): Promise<Reply<boolean>>
   appsList(): Promise<Reply<AppSummary[]>>
   appGrants(): Promise<Reply<AppGrant[]>>
   appSettings(moduleId: string, appRevision: string): Promise<Reply<PersonalSettings>>

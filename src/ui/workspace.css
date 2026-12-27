@@ -16,7 +16,6 @@
   border-right: 1px solid var(--line);
   user-select: none;
 }
-.rail-head,
 .page > header,
 .page-title,
 #page-actions,
@@ -35,10 +34,11 @@
   align-items: center;
 }
 .rail-head {
-  height: 64px;
+  display: grid;
+  grid-template-rows: 54px 32px;
+  align-items: center;
   flex: none;
-  justify-content: space-between;
-  padding: 0 0 0 8px;
+  padding: 0 0 10px 6px;
 }
 .rail-head .brand {
   gap: 9px;
@@ -53,6 +53,7 @@
   display: none;
 }
 .rail-switch {
+  justify-self: end;
   margin-right: 2px;
 }
 .sidebar nav {
@@ -266,10 +267,12 @@
   padding-inline: 9px;
 }
 .workspace[data-collapsed='true'] .rail-head {
-  justify-content: center;
+  grid-template-rows: 1fr;
+  height: 64px;
   padding: 0;
 }
 .workspace[data-collapsed='true'] .rail-switch {
+  justify-self: center;
   margin: 0;
 }
 .workspace[data-collapsed='true'] .rail-head .brand,
@@ -749,7 +752,7 @@ kbd {
     --gutter: 18px;
   }
   .page > header,
-  .rail-head {
+  .workspace[data-collapsed='true'] .rail-head {
     min-height: 56px;
     height: 56px;
   }
@@ -779,7 +782,7 @@ kbd {
   }
 }
 
-/* Keep the wordmark below the window controls, including at minimum width. */
+/* In the narrow rail the expand button must sit below the traffic lights. */
 main[data-titlebar='mac'] {
   .workspace[data-collapsed='true'] {
     --sidebar-width: 86px;
@@ -813,10 +816,6 @@ main[data-titlebar='windows'] {
 main:is([data-titlebar='mac'], [data-titlebar='windows']) {
   .art {
     padding-top: max(60px, 7vh);
-  }
-  .workspace[data-collapsed='false'] .rail-head {
-    height: 96px;
-    padding: 44px 0 0 6px;
   }
   &:not(:has(dialog[open], :popover-open)) :is(.art, .rail-head, .page > header) {
     -webkit-app-region: drag;

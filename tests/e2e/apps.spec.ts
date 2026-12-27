@@ -35,6 +35,10 @@ async function arrange(
     | 'extended'
     | 'disabled'
     | 'offline-conflict'
+    | 'processor-expand'
+    | 'processor-conflict'
+    | 'processor-timeout'
+    | 'processor-offline'
     | 'settings-conflict'
     | 'settings-timeout' = '',
 ) {
@@ -112,6 +116,61 @@ async function snapshot(page: Page, name: string) {
       animations: 'disabled',
     })
 }
+
+test('处理器授权：取消、批准、扩权冲突重读、重新确认和离线撤销', async () => {
+  await launch(async (page, app) => {
+    const { button } = controls(page)
+    const panel = page.getByRole('dialog', { name: '设置' })
+    const refresh = button('刷新处理器')
+    const writes = async () =>
+      (await events(app)).filter((e) => /^(processor|access|settings:PUT|revoke):/.test(e))
+    await button('设置').click()
+    await button('自动处理').click()
+    await expect(button('授权')).toBeEnabled()
+    await expect(panel).not.toContainText(daylist)
+    await arrange(app, [0, 1])
+    await button('授权').click()
+    await expect(button('授权')).toBeEnabled()
+    expect(await events(app)).toContainEqual(
+      expect.stringMatching(/dialog:0:.*test_user.*demo\.speech\.main.*audio\/mp4/s),
+    )
+    expect(await writes()).toEqual([])
+    await button('授权').click()
+    await expect(button('撤销授权')).toBeEnabled()
+    expect(await writes()).toEqual(['processor:PUT'])
+    await arrange(app, [], 'processor-expand')
+    await refresh.click()
+    await expect(panel).toContainText('部分已授权')
+    await panel.getByText('处理范围', { exact: true }).click()
+    const active = panel.getByText('当前可处理', { exact: true }).locator('..')
+    await expect(active).toContainText('audio/mp4')
+    await expect(active).not.toContainText('audio/wav')
+    await expect(panel).toContainText('audio/wav')
+    await snapshot(page, 'processors')
+    await arrange(app, [1], 'processor-conflict')
+    await button('确认新范围').click()
+    await expect(panel.getByRole('alert')).toBeVisible()
+    await expect(button('确认新范围')).toBeEnabled()
+    expect(await writes()).toEqual(['processor:PUT'])
+    expect(await events(app)).toContainEqual(expect.stringMatching(/dialog:1:扩大.*audio\/wav/s))
+    await arrange(app, [1], 'processor-timeout')
+    await button('确认新范围').click()
+    await expect(panel.getByText('已授权', { exact: true })).toBeVisible()
+    await expect(panel.getByRole('alert')).toContainText('已重新读取授权')
+    expect(await events(app)).toContain('timeout:processor')
+    expect(await writes()).toEqual(['processor:PUT'])
+    await arrange(app, [1], 'processor-offline')
+    await refresh.click()
+    await expect(panel).toContainText('暂不在线 · 已授权')
+    await button('撤销授权').click()
+    await expect(panel).toContainText('没有可用或已授权的处理器')
+    expect(await writes()).toEqual(['processor:DELETE'])
+    expect(await page.evaluate(() => window.ear.transfers())).toMatchObject({
+      ok: true,
+      value: { jobs: [], policy: { auto: { microphone: false, 'file-import': false } } },
+    })
+  })
+})
 
 test('应用目录只显示应用；两份声明通过同一编辑器创建、重排、重读并按模块隔离草稿', async () => {
   await launch(async (page, app) => {

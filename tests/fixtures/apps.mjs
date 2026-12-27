@@ -45,7 +45,7 @@ const preferences = new Map([
     },
   ],
 ])
-const processor = {
+const initialProcessor = {
   role: 'processor',
   id: 'demo.speech.main',
   name: '测试处理器',
@@ -117,6 +117,8 @@ function application(file, id, variant = 'default') {
 }
 
 export function createAppsFixture() {
+  const processor = globalThis.structuredClone(initialProcessor)
+  let processorGrant = null
   const programs = [
     application('rehearsal', rehearsalId),
     application('report', 'ear.daily_report.main', 'desktop'),
@@ -361,6 +363,12 @@ export function createAppsFixture() {
   return {
     confirm(options) {
       const choice = driver.choices.shift() ?? 0
+      if (options.detail.includes(processor.id)) {
+        assert.equal(options.defaultId, 0)
+        assert.equal(options.cancelId, 0)
+        event(`dialog:${choice}:${options.message}:${options.detail}`)
+        return choice
+      }
       const records = /全部记录/.test(`${options.message} ${options.detail}`)
       event(`confirm:${records ? 'records' : 'action'}:${choice}`)
       return choice
@@ -373,18 +381,60 @@ export function createAppsFixture() {
         event('catalog')
         const entries = programs.map((p) => p.entry).filter(online)
         if (driver.fault === 'disabled') for (const e of entries) e.enabled = false
-        return Response.json({ modules: [entries[0], processor, ...entries.slice(1)] })
+        if (driver.fault === 'processor-expand') {
+          driver.fault = ''
+          processor.inputs[0].media_types.push('audio/wav')
+          processor.policy_revision = fingerprint('expanded')
+          processor.input_confirmation_required = true
+        }
+        if (driver.fault !== 'processor-offline') entries.splice(1, 0, processor)
+        return Response.json({ modules: entries })
       }
       if (path === grantsPath && method === 'GET') {
         event('grants')
-        return Response.json({
-          grants: programs
-            .map((p) => p.entry)
-            .filter((e) => e.enabled || e.granted_permissions.length)
-            .map(grant),
-        })
+        const grants = programs
+          .map((p) => p.entry)
+          .filter((e) => e.enabled || e.granted_permissions.length)
+          .map(grant)
+        if (processorGrant) grants.push(processorGrant)
+        return Response.json({ grants })
       }
       const body = init.body ? JSON.parse(init.body) : null
+      if (path === `${grantsPath}/${processor.id}`) {
+        event(`processor:${method}`)
+        if (method === 'DELETE') {
+          assert.equal(body, null)
+          assert.equal(url.searchParams.get('base_policy_revision'), processorGrant.policy_revision)
+          processorGrant = null
+          processor.granted_inputs = []
+          processor.input_confirmation_required = true
+          return new Response(null, { status: 204 })
+        }
+        assert.equal(method, 'PUT')
+        assert.deepEqual(body, {
+          base_policy_revision: processor.policy_revision,
+          confirm_inputs: true,
+        })
+        processor.policy_revision = fingerprint(`processor-${next++}`)
+        if (driver.fault === 'processor-conflict') {
+          driver.fault = ''
+          return problem(409, 'policy-conflict')
+        }
+        processor.granted_inputs = globalThis.structuredClone(processor.inputs)
+        processor.input_confirmation_required = false
+        processorGrant = {
+          id: processor.id,
+          role: processor.role,
+          granted_inputs: processor.granted_inputs,
+          policy_revision: fingerprint(`grant-${next++}`),
+        }
+        if (driver.fault === 'processor-timeout') {
+          driver.fault = ''
+          event('timeout:processor')
+          throw new TypeError('synthetic response lost', { cause: { code: 'ETIMEDOUT' } })
+        }
+        return Response.json(processor)
+      }
       const call = method === 'POST' && path === '/app-calls'
       const id = call
         ? body.app_id

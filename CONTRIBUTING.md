@@ -21,6 +21,15 @@
 | `npm run test:e2e` | 在构建后用 Playwright 打开真实 Electron 窗口并退出，测试用户目录在 `test-results` 下 |
 | `npm run check` | 依次检查格式、依赖、类型、单测、构建和窗口，需图形桌面 |
 
+## 日常验证
+
+按改动选最小相关范围，不把每次编辑当作一次交付：
+
+- 仅文档：检查链接与 Git 差异，不启动 Electron。
+- 业务逻辑：指定测试文件，例如 `npx vitest run tests/unit/transfer-policy.test.ts`。不要用 `npm test -- 文件名` 做过滤，默认脚本已包含整个单测目录。
+- 界面或窗口：产品代码有变化时先 `npm run build`，再选相关流程，例如 `npm run test:e2e -- tests/e2e/settings.spec.ts -g 统一设置`。只改测试且构建仍匹配时直接复用。
+- 跨层改动按影响补充类型、依赖和相关路径验证。优先复用合成样本，独立保留身份隔离、撤权和资料恢复等关键断言。定向结果不代表全量通过。
+
 ## 独立实验
 
 修改 [Preview 0.2](experiments/preview-02/README.md) 时，按其指南在独立目录准备依赖和固定的 Server 输入，再执行该目录的 `npm run check`。根目录检查不运行模拟服务，正式构建不依赖 Python 或实验包。不要提交模拟资料库、运行配置、上游副本或验收截图。
@@ -45,7 +54,7 @@
 
 阶段 4 用[本机资料窗口测试](tests/e2e/library.spec.ts)模拟系统确认、文件选择、回收站和首次发送失败；[存储故障测试](tests/unit/library.test.ts)构造提交前后状态，核对唯一可见空间及待传意图。验收真实回收站须另用可丢弃的合成资料。传输替身只验证统一的请求边界，不证明真实 EarLink 可用。
 
-执行 `npm run check`、`git diff --check` 和 `git diff --cached --check`。核对文档链接；按 [PR 模板](.github/pull_request_template.md) 说明平台、检查结果与缺口。变更行为时同步说明和测试，长期取舍先由人确认并保留决策历史。至少一名非作者开发者审核。
+正式提请合并或发布前集中执行 `npm run check`，同一版本不重复全检。执行 `git diff --check` 和 `git diff --cached --check`，核对文档链接；按 [PR 模板](.github/pull_request_template.md) 说明平台、检查结果与缺口。变更行为时同步说明和测试，长期取舍先由人确认并保留决策历史。至少一名非作者开发者审核。
 
 [GitHub Actions](.github/workflows/desktop.yml) 在 macOS 与 Windows 分别执行干净安装和工程检查。窗口测试使用独立入口替换文件选择与网络，覆盖真实渲染、IPC、SQLite、M4A 解析、登录失败、登录、上传、重传和退出。CI 不使用公网账号。真实联调按 [README](README.md) 单独进行。只用合成数据，禁止提交真实录音、账号凭据、证书或测试用户目录。
 

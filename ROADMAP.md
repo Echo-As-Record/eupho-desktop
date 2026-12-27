@@ -4,7 +4,7 @@
 
 | 阶段 | 进度 | 进入下一阶段前需要证明 |
 | --- | --- | --- |
-| 0 产品与架构 | 首期方向已确定 | [D001–D010](DECISIONS.md) 可追溯；记录创建和应用边界见 [EAR #114](https://github.com/eupho-project/eupho-server/issues/114) 与 [#116](https://github.com/eupho-project/eupho-server/issues/116) |
+| 0 产品与架构 | 首期方向已确定 | [D001–D011](DECISIONS.md) 可追溯；记录创建和应用边界见 [EAR #114](https://github.com/eupho-project/eupho-server/issues/114) 与 [#116](https://github.com/eupho-project/eupho-server/issues/116) |
 | 1 工程 | 已完成 | [macOS / Windows 构建及 Electron 窗口检查](https://github.com/eupho-project/eupho-desktop/actions/runs/50237613789) |
 | 2 基础设施 | 已实现 | 见下方分项及 [Desktop #17](https://github.com/eupho-project/eupho-desktop/pull/17) 的平台验证结果 |
 | 3 连接与身份 | 已实现 [D008 单账号方案](DECISIONS.md#d008) | 见下方验收范围，不实现多账号保存与快速切换 |
@@ -16,7 +16,12 @@
 
 ## 阶段 7 界面与验收
 
-- [x] [Eupho 标识](src/ui/public/eupho.svg)用于登录页与侧栏；品牌行位于窗口控制区下方，最小宽度保留简称。macOS Dock 和 Windows 窗口使用配套图标；开发窗口验收与发行包验收分开。
+- [ ] [应用设置改用 WebView](DECISIONS.md#d011)：确认页面交付、隔离、通信和版本兼容后再迁移；当前表单仍在使用。
+- [ ] 与 Server 确认[处理器开关与应用内授权](ARCHITECTURE.md#处理器授权方案)：是否按处理器用单开关、如何呈现部分授权、应用内是账号授权入口还是独立权限，以及关闭对其他应用的影响。
+- [x] [自动处理](ARCHITECTURE.md#处理器授权方案)：逐项授权、扩权确认、处理器离线撤销。macOS [合成窗口流程](tests/e2e/apps.spec.ts)覆盖取消、冲突和提交后超时；[单测](tests/unit/processors.test.ts)验证异常声明、回执和会话变化。真实实例与 Windows 待验；处理器个人设置待跨端确认，未接入 WebView。
+- [x] [日常定向验证](CONTRIBUTING.md#日常验证)：合并重复建库、草稿写入、依赖边界与窗口启动；正式交付和双平台 CI 保留全检。
+- [x] [设置 → 外观](README.md#设置)可切换跟随系统、浅色与深色，由主进程在创建窗口前恢复本机选择。[窗口回归](tests/e2e/settings.spec.ts)覆盖键盘切换、重启、登录及恢复跟随系统；Windows 原生标题栏配色另验。
+- [x] [Eupho 标识](src/ui/public/eupho.svg)用于登录页与侧栏；收起按钮独立放在侧栏右上角，品牌行位于窗口控制区下方，最小宽度保留简称。macOS Dock 和 Windows 窗口使用配套图标；开发窗口验收与发行包验收分开。
 - [x] 2026-12-27 更名为 Eupho Desktop（Euphonium），仓库 `eupho-desktop`。保留旧版内部资料位置及安全存储身份，显式目录仍优先。旧钥匙串跨版本实机恢复另验。
 - [x] Core 0.11.0 [应用设置](README.md#应用设置)：先设置后添加、类型校验、独立修订、恢复默认、冲突对照；[合成窗口](tests/e2e/apps.spec.ts)验证设置与授权分离、提交后超时只重读。
 - [x] 2026-12-27 macOS 26.7.3 arm64 / Electron 45.8.2，独立配置连接[维护恢复后的 20002](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-8112033939)。未启用每日记录统计，切换个人设置并读回、恢复原值再核对；未授予记录读取权限。新随手清单在空白日期新增两项、排序并保存一次，离开重开后顺序、内容、ID 一致，测试会话已退出。不涉及旧模块数据迁移或手机互读。

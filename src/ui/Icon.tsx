@@ -1,4 +1,5 @@
 const shapes = {
+  appearance: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 3v18m3-15v12m3-9v6',
   more: 'M4 12h.2m7.7 0h.2m7.7 0h.2',
   dots: 'M12 4v.2m0 7.7v.2m0 7.7v.2',
   chevron: 'M9 5l7 7-7 7',

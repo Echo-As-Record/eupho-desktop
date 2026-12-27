@@ -39,11 +39,16 @@ test('桌面布局：最小窗口可访问导航、采集、资料、传输与�
       await expect(brand.locator('b')).toHaveText('Eupho', { useInnerText: true })
       await expect(brand.locator('img')).toHaveJSProperty('naturalWidth', 1024)
       const box = (await brand.boundingBox())!
+      const rail = (await page.locator('.sidebar').boundingBox())!
       const toggle = (await button('收起侧栏').boundingBox())!
+      const rightInset = rail.x + rail.width - toggle.x - toggle.width
       expect(box.x).toBeLessThan(26)
-      expect(box.x + box.width).toBeLessThan(toggle.x)
       expect(box.y).toBeGreaterThanOrEqual(48)
-      expect(toggle.y).toBeGreaterThanOrEqual(48)
+      expect(rightInset).toBeGreaterThanOrEqual(8)
+      expect(rightInset).toBeLessThanOrEqual(16)
+      expect(toggle.y).toBeGreaterThanOrEqual(0)
+      expect(toggle.y + toggle.height).toBeLessThan(box.y)
+      await expect(button('收起侧栏')).toHaveAttribute('aria-expanded', 'true')
     }
     await expect(page.locator('.art .brand')).toHaveText('Eupho Desktop')
     await expect(page.locator('.art .brand img')).toHaveJSProperty('naturalWidth', 1024)
@@ -108,6 +113,8 @@ test('桌面布局：最小窗口可访问导航、采集、资料、传输与�
     }
     await snapshot('desk-empty')
     await button('收起侧栏').click()
+    await expect(button('展开侧栏')).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.locator('.rail-head .brand')).toBeHidden()
     await expect(button('录音与导入')).toBeVisible()
     await expect(page.locator('.sidebar')).toHaveCSS('width', mac ? '86px' : '62px')
     if (mac) expect((await button('展开侧栏').boundingBox())!.y).toBeGreaterThanOrEqual(44)

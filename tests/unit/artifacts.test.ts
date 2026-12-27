@@ -172,16 +172,18 @@ it('M4A 走相同提交契约并核对选择时指纹；任务字段不进入上
   await expect(store.submit(account, { ...input, path: artifact.path })).rejects.toThrow('重新选择')
 })
 
-it.each([0, 4, 8, 12, 16, 20, 22, 24, 28, 32, 34, 36, 40])(
-  '拒绝非法 WAV 头字段 @%i',
-  async (offset) => {
+it('逐字段破坏 WAV 头，拒绝提交且不占用原任务', async () => {
+  for (const offset of [0, 4, 8, 12, 16, 20, 22, 24, 28, 32, 34, 36, 40]) {
     const invalid = wave()
     invalid[offset] = invalid[offset]! ^ 1
     writeFileSync(artifact.path, invalid)
-    await expect(store.submit('local', artifact)).rejects.toThrow(StorageError)
-    expect(store.list('local')).toEqual([])
-  },
-)
+    await expect(store.submit('local', artifact), `WAV @${offset}`).rejects.toThrow(StorageError)
+    expect(store.list('local'), `WAV @${offset}`).toEqual([])
+  }
+  writeFileSync(artifact.path, wave())
+  await store.submit('local', artifact)
+  expect(store.list('local')).toHaveLength(1)
+})
 
 it('拒绝错误时长、非 UUIDv7 任务与无效段号', async () => {
   for (const delta of [

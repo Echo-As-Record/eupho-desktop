@@ -65,6 +65,7 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
       'appsList',
       'audit',
       'cancelDownload',
+      'changeProcessor',
       'claim',
       'configure',
       'configureCollectors',
@@ -78,6 +79,7 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
       'micStop',
       'micWrite',
       'onMicShutdown',
+      'processors',
       'refresh',
       'register',
       'remoteDetail',
@@ -88,11 +90,19 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
       'saveAppSettings',
       'select',
       'setPolicy',
+      'setTheme',
       'state',
       'transfers',
       'upload',
     ])
+    expect(
+      await page.evaluate(async () => (await window.ear.setTheme('invalid' as never)).ok),
+    ).toBe(false)
     expect(await page.evaluate(async () => (await window.ear.select()).ok)).toBe(false)
+    expect(await page.evaluate(() => window.ear.processors())).toMatchObject({
+      ok: false,
+      code: 'session',
+    })
     expect(await page.evaluate(() => window.ear.appsList())).toMatchObject({
       ok: false,
       code: 'session',

@@ -4,6 +4,7 @@ import { errorCodes, type ErrorCode } from '../../contracts/errors'
 
 const operations = [
   'startup',
+  'setTheme',
   'connect',
   'discover',
   'configure',
@@ -21,6 +22,8 @@ const operations = [
   'remoteDetail',
   'download',
   'cancelDownload',
+  'processors',
+  'changeProcessor',
   'appsList',
   'appGrants',
   'appSettings',

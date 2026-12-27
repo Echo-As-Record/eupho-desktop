@@ -51,6 +51,10 @@ function requestClose(window: BrowserWindow | null, quit: boolean) {
   })
 }
 
+function windowBackground() {
+  return nativeTheme.shouldUseDarkColors ? '#1b1c20' : '#ffffff'
+}
+
 function windowsControls() {
   return {
     color: '#00000000',
@@ -77,7 +81,7 @@ async function createWindow() {
       titleBarOverlay: windowsControls(),
       autoHideMenuBar: true,
     }),
-    backgroundColor: '#ffffff',
+    backgroundColor: windowBackground(),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       nodeIntegration: false,
@@ -88,13 +92,13 @@ async function createWindow() {
   })
 
   current = window
-  if (process.platform === 'win32') {
-    const updateControls = () => {
-      if (!window.isDestroyed()) window.setTitleBarOverlay(windowsControls())
-    }
-    nativeTheme.on('updated', updateControls)
-    window.once('closed', () => nativeTheme.off('updated', updateControls))
+  const updateTheme = () => {
+    if (window.isDestroyed()) return
+    window.setBackgroundColor(windowBackground())
+    if (process.platform === 'win32') window.setTitleBarOverlay(windowsControls())
   }
+  nativeTheme.on('updated', updateTheme)
+  window.once('closed', () => nativeTheme.off('updated', updateTheme))
   window.on('close', (event) => {
     if (!host.recording() && !closing) return
     event.preventDefault()

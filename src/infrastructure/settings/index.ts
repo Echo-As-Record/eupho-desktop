@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { Account, CollectorSettings, Policy } from '../../contracts/desktop'
+import type { Account, CollectorSettings, Policy, Theme } from '../../contracts/desktop'
 import { transaction } from '../storage/database'
 import { validateSettings } from '../../modules/capture'
 import { scope, StorageError, uuidPattern } from '../storage/identity'
@@ -64,6 +64,18 @@ export class Settings {
       ON CONFLICT(scope,name) DO UPDATE SET value=excluded.value`,
       )
       .run(domain, name, value)
+  }
+
+  get theme(): Theme {
+    const value = this.read('global', 'theme')
+    return value === 'light' || value === 'dark' ? value : 'system'
+  }
+
+  setTheme(value: unknown): Theme {
+    if (value !== 'system' && value !== 'light' && value !== 'dark')
+      throw new StorageError('外观选项无效。')
+    this.write('global', 'theme', value)
+    return value
   }
 
   get paused() {

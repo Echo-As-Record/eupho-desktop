@@ -10,7 +10,10 @@ import {
   revision,
   appPermission,
   parseAppJSON,
+  selectModules,
 } from './apps'
+import { onlineProcessor, processorEntry, processorGrant } from './processors'
+import { sameRules, type OnlineProcessor } from '../../contracts/processors'
 import type { AppCall, AppGrant, AppModule, AppPolicy, AppSlot } from '../../contracts/apps'
 import type { components } from '../../contracts/api.generated'
 import {
@@ -496,6 +499,39 @@ export class EarApi {
     await this.send('/auth/logout', 'POST', token)
   }
 
+  async processors(token: string) {
+    return selectModules(
+      (await this.send('/modules', 'GET', token)).modules,
+      'processor',
+      processorEntry,
+    )
+  }
+
+  async processorGrants(token: string) {
+    return selectModules(
+      (await this.send(grantPath, 'GET', token)).grants,
+      'processor',
+      processorGrant,
+    )
+  }
+
+  async approveProcessor(token: string, current: OnlineProcessor) {
+    const body = {
+      base_policy_revision: revision(current.revision),
+      confirm_inputs: true,
+    } satisfies components['schemas']['Approval']
+    const saved = onlineProcessor(
+      await this.send(`${grantPath}/${moduleId(current.id)}`, 'PUT', token, JSON.stringify(body)),
+    )
+    if (
+      saved.id !== current.id ||
+      saved.version !== current.version ||
+      saved.needsConfirmation ||
+      !sameRules(saved.inputs, current.inputs)
+    )
+      throw new ApiError('无法确认处理器授权结果，请刷新核对。', false, 'integrity')
+  }
+
   async apps(token: string): Promise<AppModule[]> {
     return appDirectory(await this.send('/modules', 'GET', token))
   }
@@ -543,6 +579,10 @@ export class EarApi {
   }
 
   async appRevoke(token: string, id: string, policyRevision: string): Promise<void> {
+    return this.revokeModule(token, id, policyRevision)
+  }
+
+  async revokeModule(token: string, id: string, policyRevision: string): Promise<void> {
     const path = `${grantPath}/${moduleId(id)}?base_policy_revision=${revision(policyRevision)}`
     await this.send(path, 'DELETE', token)
   }
