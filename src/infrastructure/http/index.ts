@@ -12,6 +12,15 @@ import {
   parseAppJSON,
 } from './apps'
 import type { AppCall, AppGrant, AppModule, AppPolicy, AppSlot } from '../../contracts/apps'
+import type { components } from '../../contracts/api.generated'
+import {
+  parseSettings,
+  sameSchema,
+  sameValues,
+  settingsChange,
+  type PersonalSettings,
+  type SettingsChange,
+} from '../../contracts/module-settings'
 import type { InstanceBinding } from '../settings'
 import { ApiError, InstanceMismatch } from './errors'
 import {
@@ -37,6 +46,7 @@ import {
 
 const version = 'dev0-2'
 const grantPath = '/users/me/module-grants'
+const settingsPrefix = '/users/me/module-settings/'
 const problems = 'https://example.com/problems/'
 const uuid7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const tokenPattern = /^[a-zA-Z0-9._~+/-]+=*$/
@@ -53,6 +63,10 @@ export {
 
 function invalid(): never {
   throw new ApiError('服务端响应格式异常，请检查服务版本。')
+}
+
+function unknownSettingsResult(): never {
+  throw new ApiError('无法确认设置是否已保存，请重新读取后核对。', false, 'app-unknown')
 }
 
 function timestamp(value: unknown): string {
@@ -126,6 +140,16 @@ function problem(
     return new ApiError('用户名或密码错误。', false, 'invalid-credentials')
   }
   if (path === '/modules' && status === 404) return new ApiError('当前服务器不支持应用目录。')
+  if (path.startsWith(settingsPrefix)) {
+    if (status === 409 && type === problems + 'settings-conflict')
+      return new ApiError('设置已变化，请重新读取后再确认。', false, 'conflict')
+    if (status === 404)
+      return new ApiError('应用不再提供设置，请刷新应用列表。', false, 'app-changed')
+    if (status === 503)
+      return new ApiError('应用暂时不在线，请稍后刷新。', false, 'app-unavailable')
+    if ([400, 413, 415, 422].includes(status))
+      return new ApiError('设置不符合应用要求，请检查后再保存。', false, 'invalid-input')
+  }
   if (path.startsWith('/modules/') || path === '/app-calls' || path.startsWith(grantPath)) {
     if (status === 404)
       return new ApiError('应用或页面已不可用，请刷新应用列表。', false, 'app-changed')
@@ -232,8 +256,13 @@ function apiSender(target: TransportTarget, adapter: RequestTransport | typeof f
     appSlot?: AppSlot,
   ) {
     const appCall = path === '/app-calls'
+    const personalSettings = path.startsWith(settingsPrefix)
     const app =
-      appCall || path === '/modules' || path.startsWith('/modules/') || path.startsWith(grantPath)
+      personalSettings ||
+      appCall ||
+      path === '/modules' ||
+      path.startsWith('/modules/') ||
+      path.startsWith(grantPath)
     const upload = method === 'PUT' && path.startsWith('/raw-data/')
     if (app && target.protocol !== version)
       throw new ApiError('当前服务器只支持旧版资料接口，无法使用应用。', false, 'app-unavailable')
@@ -335,6 +364,9 @@ function apiSender(target: TransportTarget, adapter: RequestTransport | typeof f
       return data
     } catch (error) {
       if (cancel?.aborted) throw new ApiError('已停止传输，在途请求可能已送达。', false, 'paused')
+      // A malformed 2xx could follow a committed replacement. Do not treat it
+      // as an upload receipt failure, nor offer a transparent replay.
+      if (personalSettings && method === 'PUT' && response.ok) unknownSettingsResult()
       if (error instanceof ApiError) throw error
       invalid()
     }
@@ -470,6 +502,44 @@ export class EarApi {
 
   async appGrants(token: string): Promise<AppGrant[]> {
     return appGrants(await this.send(grantPath, 'GET', token))
+  }
+
+  async appSettings(token: string, id: string): Promise<PersonalSettings> {
+    const result = await this.send(settingsPrefix + moduleId(id), 'GET', token)
+    try {
+      return parseSettings(result, id)
+    } catch {
+      throw new ApiError('无法核对应用设置，请刷新应用列表。', false, 'integrity')
+    }
+  }
+
+  async saveAppSettings(
+    token: string,
+    current: PersonalSettings,
+    change: SettingsChange,
+  ): Promise<PersonalSettings> {
+    const id = moduleId(current.id)
+    let snapshot: PersonalSettings
+    let request: SettingsChange
+    try {
+      snapshot = parseSettings(current, id)
+      request = settingsChange(snapshot, change) satisfies components['schemas']['SettingsChange']
+    } catch {
+      throw new ApiError('请核对当前设置和所有选项后再保存。', false, 'invalid-input')
+    }
+    const result = await this.send(settingsPrefix + id, 'PUT', token, JSON.stringify(request))
+    try {
+      const saved = parseSettings(result, id)
+      if (
+        saved.settings_revision !== snapshot.settings_revision &&
+        sameSchema(snapshot, saved) &&
+        sameValues(request.settings, saved.settings)
+      )
+        return saved
+    } catch {
+      // Never surface untrusted values or validation details from a response.
+    }
+    return unknownSettingsResult()
   }
 
   async appRevoke(token: string, id: string, policyRevision: string): Promise<void> {

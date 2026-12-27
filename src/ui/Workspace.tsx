@@ -14,6 +14,7 @@ import { useTransfers, type TransferView } from './useTransfers'
 import { SettingsDialog, type SettingsGroup } from './SettingsDialog'
 import { AppCatalog, AppMark, useCatalog } from './apps/AppCatalog'
 import { AppEditor } from './apps/AppEditor'
+import { AppSettings } from './apps/AppSettings'
 import './workspace.css'
 
 type Page = 'library' | 'capture' | 'sync' | 'catalog' | 'app'
@@ -54,6 +55,7 @@ export function Workspace({
   const [method, setMethod] = useState<CollectorId>('microphone')
   const [file, setFile] = useState<Selection | null>(null)
   const [settings, setSettings] = useState<SettingsGroup | null>(null)
+  const [preferences, setPreferences] = useState<AppSummary | null>(null)
   const [collapsed, setCollapsed] = useState(false)
   const [search, setSearch] = useState(false)
   const [focusItem, setFocusItem] = useState<{ id: string } | null>(null)
@@ -70,7 +72,7 @@ export function Workspace({
   const enabled = catalog.items.filter((m) => m.enabled)
   const displayed = active?.app ?? opening
   const activeName = displayed?.name
-  const canSearch = !busy && !settings && !view.editing
+  const canSearch = !busy && !settings && !preferences && !view.editing
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (
@@ -129,6 +131,7 @@ export function Workspace({
     ).finally(() => setOpening(null))
   }
   function closeApp() {
+    setPreferences(null)
     if (active) void window.ear.appClose(active.ticket)
     setActive(null)
     setPage('catalog')
@@ -427,7 +430,7 @@ export function Workspace({
           {!user && pending === 'init' ? (
             <div role="status">正在读取本机资料…</div>
           ) : (
-            !settings && <Message session={session} />
+            !settings && !preferences && <Message session={session} />
           )}
           {session.localExit && (
             <div className="fallback">
@@ -524,7 +527,13 @@ export function Workspace({
                 正在打开应用…
               </div>
             ) : (
-              <AppCatalog catalog={catalog} open={openApp} busy={busy} inspect={inspectApp} />
+              <AppCatalog
+                catalog={catalog}
+                open={openApp}
+                busy={busy}
+                inspect={inspectApp}
+                configure={setPreferences}
+              />
             ))}
           {page === 'app' && active && user && (
             <AppEditor
@@ -535,6 +544,9 @@ export function Workspace({
               canLeave={canLeave}
               close={closeApp}
               manage={() => go('catalog', active.app.id)}
+              configuring={!!preferences}
+              {...(active.app.has_settings &&
+                !offline && { configure: () => setPreferences(active.app) })}
             />
           )}
         </div>
@@ -565,6 +577,15 @@ export function Workspace({
               ? [{ label: '设置', icon: 'gear' as const, select: () => openSettings('account') }]
               : []),
           ]}
+        />
+      )}
+      {preferences && user && (
+        <AppSettings
+          key={JSON.stringify([snapshot.origin, user.id, preferences.id, preferences.app_revision])}
+          app={preferences}
+          accountLabel={`${user.username} · ${snapshot.origin}`}
+          invoke={catalog.invokeSettings}
+          close={() => setPreferences(null)}
         />
       )}
       {settings && (

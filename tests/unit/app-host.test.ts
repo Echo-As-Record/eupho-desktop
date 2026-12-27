@@ -10,6 +10,7 @@ import type {
   AppSnapshot,
 } from '../../src/contracts/apps'
 import { TEST_INSTANCE, type Info } from '../../src/contracts/desktop'
+import type { PersonalSettings } from '../../src/contracts/module-settings'
 import { AppHost, type AppPorts } from '../../src/modules/apps'
 import { Identity, SessionError } from '../../src/modules/identity'
 
@@ -127,6 +128,8 @@ async function setup(name: 'report' | 'rehearsal' | 'stats' = 'report') {
       return current
     }),
     appGrants: vi.fn<AppPorts['api']['appGrants']>(async () => [structuredClone(grant)]),
+    appSettings: vi.fn<AppPorts['api']['appSettings']>(),
+    saveAppSettings: vi.fn<AppPorts['api']['saveAppSettings']>(),
     appRevoke: vi.fn<AppPorts['api']['appRevoke']>(async () => {}),
     appPage: vi.fn(async () => structuredClone(page)),
     appAccess: vi.fn<AppPorts['api']['appAccess']>(async (_token, current, policy) => ({
@@ -175,6 +178,112 @@ async function setup(name: 'report' | 'rehearsal' | 'stats' = 'report') {
     )
   return { host, app, grant, api, ports, open, switchUser, deny, missing }
 }
+
+describe('应用个人设置：独立于授权和文档', () => {
+  async function setupSettings() {
+    const ctx = await setup('stats')
+    const { app, api } = ctx
+    app.enabled = false
+    app.has_settings = true
+    const current: PersonalSettings = {
+      id: app.id,
+      settings_schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: { by_type: { type: 'boolean', title: '按类别显示', default: false } },
+      },
+      settings: { by_type: false },
+      settings_revision: fingerprint(100),
+    }
+    const change = {
+      base_settings_revision: current.settings_revision,
+      settings: { by_type: true },
+    }
+    const next = { ...current, settings: change.settings, settings_revision: fingerprint(101) }
+    api.appSettings.mockResolvedValue(current)
+    api.saveAppSettings.mockResolvedValue(next)
+    return { ...ctx, current, next, change }
+  }
+  it('未启用的在线应用可配置；目录不携带设置值，不启用应用或访问文档', async () => {
+    const { host, app, api, ports, change, current, next } = await setupSettings()
+    const [item] = await host.list()
+    expect(item).toMatchObject({ has_settings: true, enabled: false })
+    expect(item).not.toHaveProperty('settings')
+    expect(await host.settings(app.id, app.app_revision)).toEqual(current)
+    expect(await host.saveSettings(app.id, app.app_revision, change)).toEqual(next)
+    expect(api.saveAppSettings).toHaveBeenCalledExactlyOnceWith('synthetic-only', current, change)
+    expect(api.appAccess).not.toHaveBeenCalled()
+    expect(api.appCall).not.toHaveBeenCalled()
+    expect(ports.draft).not.toHaveBeenCalled()
+    expect(ports.confirm).not.toHaveBeenCalled()
+  })
+  it('不允许把应用权限、交付或旧设置的修订当成当前设置修订', async () => {
+    const { host, api, app, change } = await setupSettings()
+    for (const revision of [
+      app.app_revision,
+      app.policy_revision,
+      grantRevision,
+      fingerprint(98),
+    ]) {
+      await expect(
+        host.saveSettings(app.id, app.app_revision, {
+          ...change,
+          base_settings_revision: revision,
+        }),
+      ).rejects.toMatchObject({ code: 'conflict' })
+    }
+    for (const input of [
+      null,
+      undefined,
+      [],
+      { ...change, settings: { by_type: 1 } },
+      { ...change, settings: { by_type: true, enabled: true } },
+    ]) {
+      await expect(host.saveSettings(app.id, app.app_revision, input)).rejects.toMatchObject({
+        code: 'invalid-input',
+      })
+    }
+    expect(api.saveAppSettings).not.toHaveBeenCalled()
+  })
+  it('无声明、被替换、伪造 ID 的页面无法读取或写入', async () => {
+    const { host, api, app, change } = await setupSettings()
+    await expect(host.settings('../demo', app.app_revision)).rejects.toMatchObject({
+      code: 'invalid-input',
+    })
+    expect(api.appInfo).not.toHaveBeenCalled()
+    await expect(host.settings(app.id, fingerprint(44))).rejects.toMatchObject({
+      code: 'app-changed',
+    })
+    delete app.has_settings
+    await expect(host.saveSettings(app.id, app.app_revision, change)).rejects.toMatchObject({
+      code: 'app-changed',
+    })
+    expect(api.appSettings).not.toHaveBeenCalled()
+    expect(api.saveAppSettings).not.toHaveBeenCalled()
+  })
+  it('换号时丢弃迟到的读取，不向任一账号提交', async () => {
+    const { host, app, api, switchUser, current, change } = await setupSettings()
+    api.appSettings.mockImplementationOnce(async () => {
+      await switchUser()
+      return current
+    })
+    await expect(host.saveSettings(app.id, app.app_revision, change)).rejects.toBeInstanceOf(
+      SessionError,
+    )
+    expect(api.saveAppSettings).not.toHaveBeenCalled()
+  })
+  it('只发起一次保存，超时不重复发出；原编辑器票据与草稿仍可用', async () => {
+    const { host, app, api, open } = await setup()
+    app.has_settings = true
+    const { ticket } = await open()
+    const { current, change } = await setupSettings()
+    api.appSettings.mockResolvedValue({ ...current, id: app.id })
+    api.saveAppSettings.mockRejectedValueOnce(new Error('timeout'))
+    await expect(host.saveSettings(app.id, app.app_revision, change)).rejects.toThrow('timeout')
+    expect(api.saveAppSettings).toHaveBeenCalledTimes(1)
+    expect(() => host.draft(ticket, date, snapshot)).not.toThrow()
+  })
+})
 
 describe('应用宿主：账号与页面边界', () => {
   it('列表与视图不透传调用路由，草稿绑定实例、用户、模块、契约、页和日期', async () => {

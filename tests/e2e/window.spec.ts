@@ -14,9 +14,21 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
   })
   try {
     const page = await desktop.firstWindow()
-    await expect(page).toHaveTitle('EAR Desktop')
+    await expect(page).toHaveTitle('Eupho Desktop')
     expect(new URL(page.url()).protocol).toBe('file:')
-    await expect(page.getByRole('main', { name: 'EAR Desktop' })).toBeAttached()
+    await expect(page.getByRole('main', { name: 'Eupho Desktop' })).toBeAttached()
+    await expect(page.getByRole('heading', { name: '登录 Eupho' })).toBeVisible()
+    expect(
+      await desktop.evaluate(({ app }) => [
+        app.getName(),
+        app.getPath('userData'),
+        app.getPath('sessionData'),
+      ]),
+    ).toEqual([
+      'Eupho Desktop',
+      test.info().outputPath('profile'),
+      test.info().outputPath('profile'),
+    ])
     expect(
       await page.evaluate(() => ['require', 'process', 'electron'].filter((k) => k in window)),
     ).toEqual([])
@@ -35,6 +47,7 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
       'appGrants',
       'appOpen',
       'appRemove',
+      'appSettings',
       'appsList',
       'audit',
       'cancelDownload',
@@ -58,6 +71,7 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
       'remove',
       'rename',
       'save',
+      'saveAppSettings',
       'select',
       'setPolicy',
       'state',
@@ -69,11 +83,25 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
       ok: false,
       code: 'session',
     })
+    expect(
+      await page.evaluate(() =>
+        window.ear.appSettings('example.samples.record_count', '1'.repeat(64)),
+      ),
+    ).toMatchObject({ ok: false, code: 'session' })
+    expect(
+      await page.evaluate(() =>
+        window.ear.saveAppSettings('example.samples.record_count', '1'.repeat(64), {
+          base_settings_revision: '2'.repeat(64),
+          settings: { by_type: true },
+        }),
+      ),
+    ).toMatchObject({ ok: false, code: 'session' })
     expect(await page.evaluate(() => window.ear.audit())).toMatchObject({
       ok: false,
       code: 'session',
     })
     await page.getByRole('button', { name: '注册账号' }).click()
+    await expect(page.getByRole('heading', { name: '注册 Eupho 账号' })).toBeVisible()
     await page.getByLabel('用户名').fill('test_user')
     await page.getByLabel('展示名（选填）').fill('Test')
     await page.getByLabel('密码', { exact: true }).fill('synthetic-only')

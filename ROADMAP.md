@@ -1,30 +1,34 @@
-# EAR Desktop 重构路线图
+# Eupho Desktop 路线图
 
 **阶段 7：初版桌面界面已实现，发行与整体验收仍在进行。** 已分别验证客户端重启和 Staging 应用重启后的合成原件取回；手机端已提交合成样本跨设备取回结果。
 
 | 阶段 | 进度 | 进入下一阶段前需要证明 |
 | --- | --- | --- |
 | 0 产品与架构 | 首期方向已确定 | [D001–D010](DECISIONS.md) 可追溯；记录创建和应用边界见 [EAR #114](https://github.com/Echo-As-Record/Echo-As-Record/issues/114) 与 [#116](https://github.com/Echo-As-Record/Echo-As-Record/issues/116) |
-| 1 工程 | 已完成 | [macOS / Windows 构建及 Electron 窗口检查](https://github.com/Echo-As-Record/EAR-Desktop/actions/runs/50237613789) |
-| 2 基础设施 | 已实现 | 见下方分项及 [Desktop #17](https://github.com/Echo-As-Record/EAR-Desktop/pull/17) 的平台验证结果 |
+| 1 工程 | 已完成 | [macOS / Windows 构建及 Electron 窗口检查](https://github.com/Echo-As-Record/eupho-desktop/actions/runs/50237613789) |
+| 2 基础设施 | 已实现 | 见下方分项及 [Desktop #17](https://github.com/Echo-As-Record/eupho-desktop/pull/17) 的平台验证结果 |
 | 3 连接与身份 | 已实现 [D008 单账号方案](DECISIONS.md#d008) | 见下方验收范围，不实现多账号保存与快速切换 |
 | 4 原始数据 | 本机与账号资料已实现 | 见下方覆盖范围；真实系统回收站和断电演练另验 |
 | 5 采集器 | 已有麦克风与文件导入 | 共享原件提交、隔离、转移和手动上传；硬件与系统权限须另验 |
 | 6 传输 | 已实现，真实 M4A 往返通过 | 见下方验证范围 |
-| 6.5 可靠性 | 客户端实现和合成回归已完成 | `dev0-1` 仅供开发，正式 `/api/v1` 未发布；生产服务与保留保障仍见[服务端 #115](https://github.com/Echo-As-Record/Echo-As-Record/issues/115#issuecomment-7861159894) |
+| 6.5 可靠性 | 客户端实现和合成回归已完成 | `dev0-2` 与过渡通道 `dev0-1` 仅供开发，正式 `/api/v1` 未发布；生产服务与保留保障仍见[服务端 #115](https://github.com/Echo-As-Record/Echo-As-Record/issues/115#issuecomment-7861159894) |
 | 7 界面与验收 | 初版工作台已实现 | 按[首版交付条件](README.md#首版交付条件打通原始数据链路)完成双平台验证，区分模拟和真实实例证据 |
 
 ## 阶段 7 界面与验收
+
+- [x] 2026-12-27 更名为 Eupho Desktop（Euphonium），仓库 `eupho-desktop`。保留旧版内部资料位置及安全存储身份，显式目录仍优先。旧钥匙串跨版本实机恢复另验。
+- [x] Core 0.11.0 [应用设置](README.md#应用设置)：先设置后添加、类型校验、独立修订、恢复默认、冲突对照；[合成窗口](tests/e2e/apps.spec.ts)验证设置与授权分离、提交后超时只重读。
+- [x] 2026-12-27 macOS 26.7.3 arm64 / Electron 45.8.2，独立配置连接[维护恢复后的 20002](https://github.com/Echo-As-Record/Echo-As-Record/issues/115#issuecomment-8112033939)。未启用每日记录统计，切换个人设置并读回、恢复原值再核对；未授予记录读取权限。新随手清单在空白日期新增两项、排序并保存一次，离开重开后顺序、内容、ID 一致，测试会话已退出。不涉及旧模块数据迁移或手机互读。
 
 - [x] [操作入口与状态提示](README.md#工作台导航)：空资料库直接新建或导入；按当前文件显示上传状态及进度入口。设置按用途命名，应用按声明生成新增按钮。保留录音、外发、上传及删除前的确认。
 
 - [x] 桌面界面第一版：可折叠侧栏、账号菜单和[本机快速查找](src/ui/QuickFind.tsx)；[按日分栏与键盘选中](tests/e2e/library.spec.ts)、[录音电平与分段提示](tests/e2e/microphone.spec.ts)、[应用目录、月历与就地编辑](tests/e2e/apps.spec.ts)。以合成资料验收浅色、深色和最小窗口；列表摘要不含音频回放或编辑功能。新版 UI 的实机反馈和跨设备体验另验。
 - [x] 依据会后方向重组[工作台](src/ui/Workspace.tsx)：资料按位置切换、采集独立、同步状态下沉、应用动态加入侧栏。删除独立服务器记录页和专属接口，不删除用户资料。
-- [x] [主程序声明式应用](README.md#使用声明式应用)：`dev0-2` 模块发现、空权限添加、本人授权独立撤销、加密草稿和冲突恢复。候选 `readonly_list` 只在[合成窗口](tests/e2e/apps.spec.ts)验证，未接入真实统计业务。
+- [x] [主程序声明式应用](README.md#使用声明式应用)：`dev0-2` 模块发现、空权限添加、本人授权独立撤销、加密草稿和冲突恢复。`readonly_list` 的统计正文与授权流程仅在[合成窗口](tests/e2e/apps.spec.ts)验证，线上只验设置。
 - [x] 2026-12-26 macOS 26.7.3 arm64，Electron 45.8.2，独立用户目录，在 [20002 / Core 0.9.0](https://github.com/Echo-As-Record/Echo-As-Record/issues/116#issuecomment-8064990988) 通过真实登录发现随手清单，零权限添加，空白日期新增两项、重排、保护本机草稿、保存一次、离开页面再打开，正文、顺序、条目 ID 一致，退出联调会话。未清理原件或文档。
 - [ ] 另约 Phone 真机：同一合成账号、不同设备身份，互读、双向旧修订冲突、撤权锁定与重新添加。另验系统密钥跨重启恢复。单机读回和双 HTTP 会话不能代替跨设备验证。
 - [x] [布局回归](tests/e2e/layout.spec.ts)覆盖访客模式、登录、最小 800×640 窗口、采集设置、传输和服务器上的原始数据，以及浅色与深色显示。
-- [x] [设置对齐](https://github.com/Echo-As-Record/EAR-Desktop/pull/17#issuecomment-7978242909)：统一账号、本机读取、本地保存、接收方和这台电脑；[窗口回归](tests/e2e/settings.spec.ts)区分全局暂停与关闭自动上传，覆盖撤销编辑、快捷入口和换服确认。
+- [x] [设置对齐](https://github.com/Echo-As-Record/eupho-desktop/pull/17#issuecomment-7978242909)：统一账号、本机读取、本地保存、接收方和这台电脑；[窗口回归](tests/e2e/settings.spec.ts)区分全局暂停与关闭自动上传，覆盖撤销编辑、快捷入口和换服确认。
 - [x] 2026-12-21 [Staging 应用重启验收](https://github.com/Echo-As-Record/Echo-As-Record/issues/115#issuecomment-7905052155)：Desktop `c994a72` 与 Server `67e7841`，同账号前后独立下载的 5,777 字节合成文件、14 字段和回执一致，无补传。不涉及数据库重启或灾备恢复。
 - [x] [EarRecorder #30 合成样本补验](https://github.com/Echo-As-Record/EarRecorder/issues/30#issuecomment-7984969322)：手机端同学操作 iPhone 15 Build 184 与 macOS Desktop `dfd7b1a`。全部 45 页内目标唯一、14 字段与回执一致、下载逐字节相同，Desktop 只读。[技术验收通过](https://github.com/Echo-As-Record/EarRecorder/issues/30#issuecomment-8016820040)，复用已有账号，不含专用账号隔离验收。
 - [ ] 正式发行配置、安装和升级、Windows 真实联调、真实设备及异常网络验收。界面就绪不等于可正式发布。
@@ -73,7 +77,7 @@
 - [x] 3.2 客户端注册、确认密码、密码登录与用户复核。注册不自动登录。
 - [x] 3.3–3.4 用户选择记住登录后保存一份加密会话，重开核验恢复。不可用时仅内存登录。
 - [x] 3.5–3.6 离线限时访问、联网复核、失效锁定、远端退出和确认仅本地退出；账号与实例切换不改投资料。
-- [x] 3.7 合成测试覆盖注册、跨重启恢复、离线、撤销、过期、切换账号与上传回归。真实实例重复联调与人工平台验收另记 [Desktop #17](https://github.com/Echo-As-Record/EAR-Desktop/pull/17)。
+- [x] 3.7 合成测试覆盖注册、跨重启恢复、离线、撤销、过期、切换账号与上传回归。真实实例重复联调与人工平台验收另记 [Desktop #17](https://github.com/Echo-As-Record/eupho-desktop/pull/17)。
 
 待讨论但不进入首版：多账号凭据保存、快速切换、跨账号后台任务和独立生物识别解锁。
 
@@ -87,6 +91,6 @@
 - [x] 2.7–2.8 本地白名单诊断与结构化错误码，界面不依靠错误文本判断流程。
 - [x] 2.9 集成回归：v0/v1 → v2、隔离、故障恢复、模块边界及双平台模拟登录、检查与上传测试。
 
-验证入口：[迁移](tests/unit/migration.test.ts)、[副本](tests/unit/copies.test.ts)、[配置](tests/unit/settings.test.ts)、[凭据](tests/unit/credentials.test.ts)、[诊断](tests/unit/diagnostics.test.ts)、[模拟登录上传](tests/e2e/window.spec.ts)。合成故障不等同于真实断电或填满磁盘。各轮平台结果记录在 [Desktop #17](https://github.com/Echo-As-Record/EAR-Desktop/pull/17)。
+验证入口：[迁移](tests/unit/migration.test.ts)、[副本](tests/unit/copies.test.ts)、[配置](tests/unit/settings.test.ts)、[凭据](tests/unit/credentials.test.ts)、[诊断](tests/unit/diagnostics.test.ts)、[模拟登录上传](tests/e2e/window.spec.ts)。合成故障不等同于真实断电或填满磁盘。各轮平台结果记录在 [Desktop #17](https://github.com/Echo-As-Record/eupho-desktop/pull/17)。
 
 每轮同步更新实际完成项、验证证据和遗留限制。数据库升级针对重写分支自身的历史版本，不接管重写前的应用数据；旧版迁移单独见 [EAR #113](https://github.com/Echo-As-Record/Echo-As-Record/issues/113)。

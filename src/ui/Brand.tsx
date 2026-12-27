@@ -10,8 +10,8 @@ export function Brand() {
           d="M8 17v6m6-11v16m6-21v26m6-19v12m6-9v6"
         />
       </svg>
-      <b>
-        EAR <span>Desktop</span>
+      <b title="Euphonium · Eupho Desktop">
+        Eupho <span>Desktop</span>
       </b>
     </div>
   )

@@ -1,6 +1,7 @@
 {
-  "name": "ear-desktop",
-  "productName": "EAR Desktop",
+  "name": "eupho-desktop",
+  "productName": "Eupho Desktop",
+  "description": "Euphonium desktop client for audio capture, personal files and declarative apps.",
   "private": true,
   "version": "0.0.0",
   "main": "dist/shell/main/index.js",

@@ -1,4 +1,4 @@
-# EAR Desktop 核心模块与本地隔离
+# Eupho Desktop 核心模块与本地隔离
 
 依据 [D001–D010](DECISIONS.md)。模块是职责边界，不要求分别启动进程或单独发布。已实现单账号、本机和账号空间、双采集器、传输队列和[原件往返](README.md#首版交付条件打通原始数据链路)。
 
@@ -7,6 +7,8 @@
 `src/shell/main` 加载本地 React 页面，拒绝新窗口和页面发起的导航。仅在用户确认的麦克风任务中允许当前本地窗口主帧申请纯音频输入，拒绝视频和其他权限。沙箱 preload 仅暴露[限定操作](src/shell/preload/index.ts)。资料操作只能选择 `local` 或 `account`；账号由主进程取当前会话。主进程检查窗口、主帧、本地页面 URL 和参数，操作串行，录音停止可等待在途写入。路径由系统对话框和存储层确定。密码只用于当次注册或登录，不保存。令牌不通过 IPC 返回。
 
 [D009](DECISIONS.md#d009) 将业务 `EarApi` 与[请求传输接口](src/infrastructure/http/transport.ts)分离。传输端绑定通道、地址、实例和协议版本。匿名发现只读 `/info`。每次派发前后检查目标，拒绝重定向和静默回退。当前实际请求只有 HTTPS；EarLink 测试替身不是可用的设备通道。该接口不同于负责账号上传、校验和重试的 Transfer 业务模块。
+
+Eupho Desktop 更名保留 [原有内部配置根目录](src/shell/main/environment.ts)和单实例锁。启动时先固定 `userData`、`sessionData` 与旧安全存储标识，再使用新的显示名。`window.ear`、`ear:` 和服务契约名称是现有接口，不是 UI 品牌。独立实验保留历史名称。
 
 ### 单账号及可信目标
 
@@ -43,13 +45,19 @@ Electron 宿主组装模块并校验 IPC；React 展示状态并发出操作意�
 
 按 [D002](DECISIONS.md#d002)，外部文件及采集信息先作为原始数据；Core 生成基础记录，处理器经任务生成其他记录。跨多份原始数据的活动由相应应用管理。Desktop 不把上传回执、处理状态、记录和活动合为一种状态。
 
-按 [D010](DECISIONS.md#d010)，主程序只接收数据和静态页面描述。`appsList` / `appGrants` / `appOpen` / `appChange` / `appRemove` / `appCall` / `appDraft` / `appClose` 是应用专属桥接；本机草稿和关闭可在请求期间操作，应用调用独立串行，切换视图后旧票据失效。上传队列不承担应用写入。
+按 [D010](DECISIONS.md#d010)，主程序只接收数据和静态页面描述。`appsList` / `appGrants` / `appSettings` / `saveAppSettings` / `appOpen` / `appChange` / `appRemove` / `appCall` / `appDraft` / `appClose` 是应用专属桥接；本机草稿和关闭可在请求期间操作，应用调用独立串行，切换视图后旧票据失效。上传队列不承担应用写入。
 
 - [HTTP 适配器](src/infrastructure/http/apps.ts)从 `/modules` 重读在线模块，按三段式 ID 和 64 位小写十六进制 `app_revision` 选择资源和调用；不再传安装 UUID。优先 `desktop`，仅在未声明时选 `default`。校验[页面](src/modules/apps/descriptor.ts)与[收发内容](src/modules/apps/binding.ts)，不加载远程脚本、HTML、深链或图片。Markdown 经白名单映射，未知条目字段只读。`readonly_list` 只接受 `index/load`，不构造文档身份、编辑动作或草稿。
 - [应用会话](src/modules/apps/index.ts)按在线策略修订 `PUT /users/me/module-grants/{module_id}`，完整替换策略。首次添加从空权限开始；只有用户发起写操作或明确请求读取授权，并收到匹配的 `403 permission-denied` 和 `permission_request` 时，才重读目录、比对方法和缺失范围、原生确认，授权后不重放。读取 `granted_scopes` 的完整定义，写入只提交批准的范围 ID。同 ID 不同目标、用途或类别不能继承。
 - 模块失联不等于撤权。`GET /users/me/module-grants` 的本人修订只用于确认后 `DELETE …/{module_id}?base_policy_revision=…`，不能替换在线策略修订；移除不删除服务端文档。冲突重读，不能静默覆盖。
-- [编辑器](src/ui/apps/useAppDocument.ts)提交前持久化快照。`revision-conflict` 保留草稿，`POST /app-calls` 的 `policy-conflict` 表示结果未知，重读后由用户核对，不能换号重发。`202` 仅是受理，前台轮询，连续失败暂停。
+- [编辑器](src/ui/apps/useAppDocument.ts)提交前持久化快照。`revision-conflict` 保留草稿，旧网关 `POST /app-calls` 的 `policy-conflict` 表示结果未知，重读后由用户核对，不能换号重发。`202` 仅是受理，前台轮询，连续失败暂停。
 - [应用草稿](src/infrastructure/app-drafts/index.ts)按来源、实例、账号、模块、页面和日期在 `app-drafts-v2` 定位，另将契约指纹绑定到密文认证。读、覆盖和删除前均复核已有密文；系统安全存储保护随机密钥，不降级为明文。身份不明、指纹不符或损坏时锁定并保留。重读后检查文档 ID 与业务修订。旧 `app-drafts-v1` 不枚举、不接管、不清理。注销或移除不删除草稿，旧稿导出另议。
+
+#### 应用个人设置
+
+[个人设置](https://github.com/Echo-As-Record/Echo-As-Record/blob/e6d5c953f84d68f9ac3b7cc023b9e11ca088ce9b/API-Standard.md#模块个人设置)和应用启用、数据授权、业务调用分开。仅 `role=app` 且在线目录明确 `has_settings: true` 的应用提供入口，未添加也可配置。主进程只允许读写当前用户的 `/users/me/module-settings/{module_id}`，重新核对实例、身份、模块及契约指纹。`settings_revision` 不与文档、授权或契约修订混用。
+
+[声明校验](src/contracts/module-settings.ts)只接受 1–32 个平面字段，标题和说明按纯文本显示。声明最多 16 KiB，完整设置值最多 8 KiB，请求最多 16 KiB。保存前重读当前设置，拒绝不匹配的原修订；只发送完整有效值和原设置修订。成功还要核对模块、声明、值与新修订。冲突、超时或回执不确定时，[设置窗口](src/ui/apps/AppSettings.tsx)先重读供对照，不自动重放写入；声明改变则锁定。设置不进入诊断、URL、文档草稿或本机持久缓存，保存不触发授权、重算或业务重放。
 
 [独立实验模块](experiments/preview-02/README.md)只验证 `dated_list`。它不在 `src` 下，不复用正式登录、资料库、IPC 或传输队列。模拟 HTTP、临时草稿和测试控制不构成正式安全能力；正式网络层仍只接受既有 HTTPS 目标。
 

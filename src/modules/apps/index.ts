@@ -1,4 +1,9 @@
 import type { Account } from '../../contracts/desktop'
+import {
+  settingsChange,
+  type PersonalSettings,
+  type SettingsChange,
+} from '../../contracts/module-settings'
 import type { ErrorCode } from '../../contracts/errors'
 import type {
   AppCall,
@@ -28,6 +33,12 @@ export class AppError extends Error {
 type Api = {
   apps(token: string): Promise<AppModule[]>
   appGrants(token: string): Promise<AppGrant[]>
+  appSettings(token: string, id: string): Promise<PersonalSettings>
+  saveAppSettings(
+    token: string,
+    current: PersonalSettings,
+    change: SettingsChange,
+  ): Promise<PersonalSettings>
   appRevoke(token: string, id: string, grantRevision: string): Promise<void>
   appInfo(token: string, id: string): Promise<AppModule>
   appPage(token: string, app: AppModule, variant: 'desktop' | 'default'): Promise<unknown>
@@ -75,6 +86,7 @@ function summary(m: AppModule): AppSummary {
   return {
     id,
     role,
+    ...(m.has_settings === true && { has_settings: true }),
     app_revision,
     policy_revision,
     name,
@@ -188,6 +200,60 @@ export class AppHost {
   }
   async grants() {
     return this.identity.authorized(this.online(), (token) => this.ports.api.appGrants(token))
+  }
+
+  // A settings form is not an app invocation: the user may configure an
+  // disabled app. Recheck the live app (never a processor) and its delivery,
+  // without acquiring a page ticket or granting access to protected data.
+  private async withSettings(id: unknown, revision: unknown, write: boolean, update?: unknown) {
+    const owner = write ? this.online() : this.identity.account()
+    if (
+      typeof id !== 'string' ||
+      id.length > 194 ||
+      id.split('.').length !== 3 ||
+      !id
+        .split('.')
+        .every((part) => part.length <= 64 && /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(part)) ||
+      typeof revision !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(revision)
+    )
+      throw new AppError('应用信息无效。', 'invalid-input')
+    // authorized rechecks /info and /users/me even when a previous request
+    // timed out. Only the read path may attempt to recover an offline session.
+    return this.identity.authorized(owner, async (token, guard) => {
+      const app = await this.ports.api.appInfo(token, id)
+      guard()
+      if (
+        app.role !== 'app' ||
+        app.id !== id ||
+        app.app_revision !== revision ||
+        app.has_settings !== true
+      )
+        throw new AppError('应用设置已变化，请刷新应用列表。')
+      const current = await this.ports.api.appSettings(token, id)
+      guard()
+      if (current.id !== id) throw new AppError('应用身份已变化，请重新打开。')
+      if (!write) return current
+      // Re-read before replacing the settings. Never synthesize a fresh base
+      // revision for a stale form or rely on a schema supplied over IPC.
+      if (!update || typeof update !== 'object' || !Object.hasOwn(update, 'base_settings_revision'))
+        throw new AppError('设置不完整，请重新打开。', 'invalid-input')
+      if ((update as SettingsChange).base_settings_revision !== current.settings_revision)
+        throw new AppError('其他设备已更新设置，请核对后再保存。', 'conflict')
+      let change: SettingsChange
+      try {
+        change = settingsChange(current, update)
+      } catch {
+        throw new AppError('请检查设置项的格式和范围。', 'invalid-input')
+      }
+      return this.ports.api.saveAppSettings(token, current, change)
+    })
+  }
+  settings(id: unknown, revision: unknown) {
+    return this.withSettings(id, revision, false)
+  }
+  saveSettings(id: unknown, revision: unknown, change: unknown) {
+    return this.withSettings(id, revision, true, change)
   }
   // Removal is independent of online availability. Only the personal grant's
   // revision is valid here; never silently replace it with the catalog revision.

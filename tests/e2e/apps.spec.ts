@@ -12,9 +12,10 @@ type Driver = { events: string[]; choices: number[]; fault: string }
 const report = '个人日报'
 const rehearsal = '排练曲单'
 const daylist = '随手清单'
-const daylistId = 'example.daylist.main'
-const stats = '每日记录统计（UTC）'
-const statsId = 'example.record_count.main'
+const daylistId = 'example.samples.daylist'
+const stats = '每日记录统计'
+const statsId = 'example.samples.record_count'
+const rehearsalId = 'demo.setlist.main'
 const reportId = 'ear.daily_report.main'
 const day = '2026-12-21'
 
@@ -27,7 +28,15 @@ async function events(app: ElectronApplication) {
 async function arrange(
   app: ElectronApplication,
   choices: number[] = [],
-  fault: '' | 'revision' | 'policy' | 'extended' | 'disabled' | 'offline-conflict' = '',
+  fault:
+    | ''
+    | 'revision'
+    | 'policy'
+    | 'extended'
+    | 'disabled'
+    | 'offline-conflict'
+    | 'settings-conflict'
+    | 'settings-timeout' = '',
 ) {
   await app.evaluate(
     (_, options) => {
@@ -124,7 +133,7 @@ test('应用目录只显示应用；两份声明通过同一编辑器创建、�
     const log = await events(app)
     expect(log.filter((s) => s.startsWith('access:'))).toEqual([
       `access:${reportId}:none`,
-      'access:demo.setlist.main:none',
+      `access:${rehearsalId}:none`,
     ])
     expect(log.some((s) => s.startsWith('confirm:'))).toBe(false)
 
@@ -418,6 +427,7 @@ test('随手清单：原始声明零授权添加、两项排序读回与冲突�
     await expect(page.getByText('已保存空列表')).toBeVisible()
     await arrange(app, [0, 1])
     await button('更多操作').click()
+    await expect(button('应用设置')).toHaveCount(0)
     await button('删除当天清单').click()
     await expect(page.getByText('已取消操作')).toBeVisible()
     await expect(page.getByText('已保存空列表')).toBeVisible()
@@ -489,10 +499,50 @@ test('随手清单离线：从我的授权按撤销修订 DELETE，不再请求�
   })
 })
 
-test('候选只读统计：加载不请求授权；用户确认后手动刷新，仅显示查询结果', async () => {
+function settingsPanel(page: Page) {
+  const dialog = page.getByRole('dialog', { name: '应用设置', exact: true })
+  const field = (title: string) => dialog.getByLabel(title, { exact: true })
+  const action = (name: string) => dialog.getByRole('button', { name, exact: true })
+  const save = action('保存设置')
+  const byType = field('显示每种记录的条数')
+  const close = async () => {
+    await action('关闭应用设置').click()
+    await expect(dialog).toBeHidden()
+  }
+  const commit = async () => {
+    await save.click()
+    await expect(dialog.getByRole('status')).toContainText('设置已保存')
+    await expect(save).toBeDisabled()
+  }
+  return { dialog, field, action, byType, save, close, commit }
+}
+
+test('每日统计：先改设置不等于添加或授权；页面内只在主动刷新时读取新值', async () => {
   await launch(async (page, app) => {
     const { button, add, manage, rows } = controls(page)
+    const { dialog, byType, save, commit, close } = settingsPanel(page)
+    await page.emulateMedia({ colorScheme: 'light' })
     await button('添加应用').click()
+    await expect(manage(stats, '应用设置')).toBeEnabled()
+    await expect(manage(daylist, '应用设置')).toHaveCount(0)
+    await expect(manage(report, '应用设置')).toHaveCount(0)
+    await arrange(app)
+    await manage(stats, '应用设置').click()
+    await expect(dialog).toContainText(stats)
+    await expect(byType).toBeEnabled()
+    await expect(byType).not.toBeChecked()
+    await expect(save).toBeDisabled()
+    await byType.check()
+    await snapshot(page, 'settings-stats')
+    await commit()
+    await close()
+    await expect(button(stats)).toHaveCount(0)
+    await expect(manage(stats, '添加到侧栏')).toBeEnabled()
+    expect(
+      (await events(app)).filter((s) =>
+        /^(access|confirm|revoke|page|load|index|save|delete|generate|settings:PUT):/.test(s),
+      ),
+    ).toEqual([`settings:PUT:${statsId}`])
     await add(stats)
     await arrange(app, [0, 1])
     await button(stats).click()
@@ -517,9 +567,28 @@ test('候选只读统计：加载不请求授权；用户确认后手动刷新�
     await button('刷新').click()
     await expect(rows).toHaveCount(2)
     await expect(rows.first()).toContainText('记录总数：3')
+    await expect(rows.last()).toContainText('audio：3')
     await expect(page.locator('[data-intent],[data-local]')).toHaveCount(0)
     await expect(button('添加事项')).toHaveCount(0)
+    await expect(button('刷新')).toBeEnabled()
     await snapshot(page, 'stats')
+    await arrange(app)
+    await button('更多操作').click()
+    await button('应用设置').click()
+    await expect(byType).toBeChecked()
+    await byType.uncheck()
+    await commit()
+    await close()
+    await expect(rows).toHaveCount(2)
+    expect(
+      (await events(app)).filter((s) =>
+        /^(access|confirm|revoke|load|index|save|delete|generate|settings:PUT):/.test(s),
+      ),
+    ).toEqual([`settings:PUT:${statsId}`])
+    await button('刷新').click()
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toContainText('记录总数：3')
+    await expect(page.locator('[data-intent],[data-local]')).toHaveCount(0)
     await button('添加应用').click()
     await arrange(app, [1])
     await manage(stats, '详情与权限').click()
@@ -531,5 +600,139 @@ test('候选只读统计：加载不请求授权；用户确认后手动刷新�
     await expect(ask).toBeEnabled()
     await expect(rows).toHaveCount(0)
     expect((await events(app)).filter((s) => /^(save|delete|revoke|generate):/.test(s))).toEqual([])
+  })
+})
+
+test('个人设置：类型、上下限、放弃修改及恢复默认均以当前声明为准', async () => {
+  await launch(async (page, app) => {
+    const { button, manage } = controls(page)
+    const { dialog, action, field, save, commit, close } = settingsPanel(page)
+    const show = field('显示排练提示'),
+      count = field('每组曲目数'),
+      speed = field('练习速度'),
+      heading = field('曲单名称'),
+      order = field('排序方式')
+    const open = manage(rehearsal, '应用设置')
+    await button('添加应用').click()
+    await open.click()
+    await expect(dialog).toContainText(rehearsal)
+    await expect(show).toBeChecked()
+    await count.fill('1.5')
+    await expect(count).toHaveAttribute('aria-invalid', 'true')
+    await expect(save).toBeDisabled()
+    await count.fill('12')
+    await speed.fill('2.1')
+    await expect(save).toBeDisabled()
+    await speed.fill('1.25')
+    await heading.fill('')
+    await expect(save).toBeDisabled()
+    await heading.fill('末场合奏🎵')
+    await order.selectOption({ label: '按曲名' })
+    await show.uncheck()
+    await page.keyboard.press('Escape')
+    await action('继续编辑').click()
+    await expect(heading).toHaveValue('末场合奏🎵')
+    await snapshot(page, 'settings-fields')
+    await commit()
+    await close()
+    await open.click()
+    await expect(count).toHaveValue('12')
+    await expect(speed).toHaveValue('1.25')
+    await expect(show).not.toBeChecked()
+    await expect(heading).toHaveValue('末场合奏🎵')
+    await expect(order.locator('option:checked')).toHaveText('按曲名')
+    await action('恢复默认').click()
+    await expect(count).toHaveValue('4')
+    await expect(show).toBeChecked()
+    await expect(heading).toHaveValue('排练')
+    await expect(order.locator('option:checked')).toHaveText('曲目顺序')
+    await action('关闭应用设置').click()
+    await action('放弃更改').click()
+    await expect(dialog).toBeHidden()
+    await open.click()
+    await expect(count).toHaveValue('12')
+    await action('恢复默认').click()
+    await commit()
+    await close()
+    await open.click()
+    await expect(count).toHaveValue('4')
+    await expect(save).toBeDisabled()
+    await close()
+    expect(
+      (await events(app)).filter((s) => /^(access|confirm|revoke|settings:PUT):/.test(s)),
+    ).toEqual(Array(2).fill(`settings:PUT:${rehearsalId}`))
+  })
+})
+
+test('设置 409：重读时保留输入，用户确认后才按新设置修订提交', async () => {
+  await launch(async (page, app) => {
+    const { button, manage } = controls(page)
+    const { dialog, action, field, save, commit, close } = settingsPanel(page)
+    const open = manage(rehearsal, '应用设置')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await button('添加应用').click()
+    await open.click()
+    const heading = field('曲单名称')
+    await heading.fill('当前输入')
+    await arrange(app, [], 'settings-conflict')
+    await save.click()
+    await expect(dialog.getByRole('alert')).toContainText('设置有更新')
+    await expect(action('保留我的修改')).toBeEnabled()
+    await expect(heading).toHaveValue('当前输入')
+    await expect(dialog).toContainText('另一设备')
+    await expect(heading).toBeDisabled()
+    await expect(save).toHaveCount(0)
+    await snapshot(page, 'settings-conflict')
+    await action('保留我的修改').click()
+    await expect(heading).toHaveValue('当前输入')
+    await expect(field('每组曲目数')).toHaveValue('9')
+    const log = await events(app)
+    expect(log).toContain('conflict:settings')
+    expect(log.slice(log.indexOf('conflict:settings'))).toContain(`settings:GET:${rehearsalId}`)
+    expect(log.filter((s) => s.startsWith('settings:PUT:'))).toEqual([
+      `settings:PUT:${rehearsalId}`,
+    ])
+    await commit()
+    await close()
+    await open.click()
+    await expect(heading).toHaveValue('当前输入')
+    await expect(field('每组曲目数')).toHaveValue('9')
+    expect(
+      (await events(app)).filter((s) => /^(access|confirm|revoke|settings:PUT):/.test(s)),
+    ).toEqual(Array(2).fill(`settings:PUT:${rehearsalId}`))
+  })
+})
+
+test('设置 PUT 在提交后超时：只重读，采用服务器设置不会再次写入', async () => {
+  await launch(async (page, app) => {
+    const { button, manage } = controls(page)
+    const { dialog, byType, action, save, close } = settingsPanel(page)
+    const open = manage(stats, '应用设置')
+    await button('添加应用').click()
+    await open.click()
+    await byType.check()
+    await arrange(app, [], 'settings-timeout')
+    await save.click()
+    await expect(dialog.getByRole('alert')).toContainText('保存结果待确认')
+    await expect(action('采用服务器设置')).toBeEnabled()
+    await expect(page.locator('.offline-note')).toHaveCount(0)
+    await expect(action('保留我的修改')).toHaveCount(0)
+    await expect(byType).toBeChecked()
+    await expect(byType).toBeDisabled()
+    await expect(save).toHaveCount(0)
+    await snapshot(page, 'settings-timeout')
+    await action('采用服务器设置').click()
+    await expect(save).toBeDisabled()
+    await close()
+    const log = await events(app)
+    expect(log).toContain('timeout:settings')
+    expect(log.slice(log.indexOf('timeout:settings'))).toContain(`settings:GET:${statsId}`)
+    expect(log.filter((s) => /^(access|confirm|revoke|load|index|settings:PUT):/.test(s))).toEqual([
+      `settings:PUT:${statsId}`,
+    ])
+    await expect(open).toBeEnabled()
+    await open.click()
+    await expect(byType).toBeChecked()
+    await expect(save).toBeDisabled()
   })
 })

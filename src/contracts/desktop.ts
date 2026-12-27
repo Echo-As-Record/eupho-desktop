@@ -1,4 +1,5 @@
 import type { Failure } from './errors'
+import type { PersonalSettings, SettingsChange } from './module-settings'
 import type {
   AppSummary,
   AppGrant,
@@ -152,6 +153,12 @@ export interface DesktopBridge {
   cancelDownload(): Promise<Reply<void>>
   appsList(): Promise<Reply<AppSummary[]>>
   appGrants(): Promise<Reply<AppGrant[]>>
+  appSettings(moduleId: string, appRevision: string): Promise<Reply<PersonalSettings>>
+  saveAppSettings(
+    moduleId: string,
+    appRevision: string,
+    change: SettingsChange,
+  ): Promise<Reply<PersonalSettings>>
   appRemove(moduleId: string, grantRevision: string): Promise<Reply<void>>
   appOpen(moduleId: string): Promise<Reply<AppView>>
   appChange(

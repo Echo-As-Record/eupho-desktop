@@ -60,6 +60,39 @@ export function useCatalog(session: Session) {
     }
     throw reply
   }, [])
+  // Settings reads re-verify the original identity after a timeout. Keep the
+  // open form for the same user, but never deliver a reply to another session.
+  const pendingRecovery = useRef(false)
+  const invokeSettings = useCallback(async <T,>(operation: () => Promise<Reply<T>>): Promise<T> => {
+    const epoch = lifetime.current
+    const { user, origin } = current.current.snapshot
+    if (!user) throw { code: 'session', error: '请重新登录。' }
+    const reply = await operation()
+    if (lifetime.current !== epoch) throw { code: 'session', error: '账号已切换。' }
+    // A failed recheck may have invalidated the login even when the HTTP
+    // failure wasn't a 401. Inspect state on errors and offline recovery only.
+    if (!reply.ok || pendingRecovery.current || current.current.snapshot.offline) {
+      const state = await window.ear.state()
+      if (lifetime.current !== epoch) throw { code: 'session', error: '账号已切换。' }
+      if (state.ok) {
+        if (state.value.origin !== origin || state.value.user?.id !== user.id) {
+          current.current.lock('账号已变化，请重新登录。')
+          throw { code: 'session', error: '账号已切换。' }
+        }
+        // The follow-up GET can finish before React commits the offline
+        // snapshot from PUT. Publish both results in order, even if the
+        // last render still appeared online.
+        pendingRecovery.current = state.value.offline
+        current.current.sync(state.value)
+      }
+    }
+    if (!reply.ok) {
+      if (reply.code === 'session' || reply.code === 'instance-mismatch')
+        current.current.lock(reply.error)
+      throw reply
+    }
+    return reply.value
+  }, [])
   const refresh = useCallback(async () => {
     const generation = ++seq.current
     if (!current.current.snapshot.user || current.current.snapshot.offline || !supported) {
@@ -128,7 +161,18 @@ export function useCatalog(session: Session) {
     )
     if (epoch === lifetime.current) await refresh()
   }
-  return { items, grants, supported, pending, issue, refresh, invoke, change, remove }
+  return {
+    items,
+    grants,
+    supported,
+    pending,
+    issue,
+    refresh,
+    invoke,
+    invokeSettings,
+    change,
+    remove,
+  }
 }
 
 function Permissions({ grant }: { grant: AppGrant }) {
@@ -159,11 +203,13 @@ export function AppCatalog({
   open,
   busy,
   inspect,
+  configure,
 }: {
   catalog: ReturnType<typeof useCatalog>
   open: (app: AppSummary) => void
   busy: boolean
   inspect: string | null
+  configure: (app: AppSummary) => void
 }) {
   const { items, grants, issue, pending, change, remove } = catalog
   const [query, setQuery] = useState('')
@@ -196,6 +242,19 @@ export function AppCatalog({
                   <h2>{app.name}</h2>
                   {app.description && <small>{app.description}</small>}
                 </div>
+                {app.has_settings && (
+                  <button
+                    className="plain app-preferences"
+                    aria-haspopup="dialog"
+                    aria-label="应用设置"
+                    title="应用设置"
+                    disabled={disabled}
+                    onClick={() => configure(app)}
+                  >
+                    <Icon name="gear" size={16} />
+                    <span>设置</span>
+                  </button>
+                )}
                 {enabled ? (
                   <button className="quiet" disabled={disabled} onClick={() => open(app)}>
                     打开

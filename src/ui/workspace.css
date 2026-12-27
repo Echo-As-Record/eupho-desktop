@@ -531,6 +531,18 @@
 .catalog-line {
   gap: 13px;
 }
+.catalog-line .app-preferences {
+  color: var(--ink);
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .catalog-line {
+    gap: 8px;
+  }
+  .catalog-line .app-preferences span {
+    display: none;
+  }
+}
 .catalog-line .app-mark {
   width: 42px;
   height: 42px;

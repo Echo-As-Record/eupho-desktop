@@ -10,12 +10,41 @@ const uuid = (n) => `019b45d8-0010-7000-8000-${String(n).padStart(12, '0')}`
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const fingerprint = (value) => createHash('sha256').update(value).digest('hex')
 const grantsPath = '/users/me/module-grants'
-const daylistId = 'example.daylist.main'
-const statsId = 'example.record_count.main'
+const settingsPath = '/users/me/module-settings'
+const daylistId = 'example.samples.daylist'
+const statsId = 'example.samples.record_count'
+const rehearsalId = 'demo.setlist.main'
 // Static JSON only. These are the unmodified source files, not installed applications:
-// https://github.com/Echo-As-Record/ear-package-template/blob/4792b378b34b91345f59f4a53883aea1242955e1/app/page.json
-// https://github.com/Echo-As-Record/ear-package-template/blob/ad744bed51c6eb115cebd7e776ef208f4a2f5363/stats/page.json (candidate)
+// https://github.com/Echo-As-Record/ear-package-template/blob/9ccaba5056e92d48428261c74e76233397280366/modules/daylist/page.json
+// https://github.com/Echo-As-Record/ear-package-template/blob/9ccaba5056e92d48428261c74e76233397280366/modules/record_count/page.json
 // The fingerprint here is a stable synthetic value, not the live Core's contract fingerprint.
+const preferences = new Map([
+  // Same setting as modules/record_count/counts.py at the pinned template revision.
+  [statsId, { by_type: { type: 'boolean', title: '显示每种记录的条数', default: false } }],
+  // Separately exercise the remaining types on a synthetic app, not the official examples.
+  [
+    rehearsalId,
+    {
+      show_notes: { type: 'boolean', title: '显示排练提示', default: true },
+      count: { type: 'integer', title: '每组曲目数', minimum: 1, maximum: 12, default: 4 },
+      speed: { type: 'number', title: '练习速度', minimum: 0.5, maximum: 2, default: 1 },
+      heading: {
+        type: 'string',
+        title: '曲单名称',
+        description: '最多 8 个字',
+        minLength: 1,
+        maxLength: 8,
+        default: '排练',
+      },
+      order: {
+        type: 'string',
+        title: '排序方式',
+        enum: ['曲目顺序', '按曲名'],
+        default: '曲目顺序',
+      },
+    },
+  ],
+])
 const processor = {
   role: 'processor',
   id: 'demo.speech.main',
@@ -55,15 +84,16 @@ function application(file, id, variant = 'default') {
     documents: new Map(),
     entry: {
       id,
-      name: page.title,
+      name: readOnly ? '每日记录统计' : page.title,
       description: {
         rehearsal: '整理排练顺序，为每首曲子添加提示。',
         report: '按天整理工作进展，回顾当天的记录。',
         daylist: '按日期写下几件事，调整顺序，在另一台设备继续编辑。',
-        stats: '按日期查看记录总数和类型分布。',
+        stats: '按记录开始时间（UTC）统计当天条数，可按类型列出。',
       }[file],
       role: 'app',
-      version: file === 'daylist' ? '0.1.0' : '0.2.0',
+      version: readOnly ? '0.1.0' : '0.2.0',
+      ...(preferences.has(id) && { has_settings: true }),
       app_revision: fingerprint(JSON.stringify(page)),
       policy_revision: fingerprint('online:' + id),
       enabled: false,
@@ -88,7 +118,7 @@ function application(file, id, variant = 'default') {
 
 export function createAppsFixture() {
   const programs = [
-    application('rehearsal', 'demo.setlist.main'),
+    application('rehearsal', rehearsalId),
     application('report', 'ear.daily_report.main', 'desktop'),
     application('daylist', daylistId),
     application('stats', statsId),
@@ -98,6 +128,60 @@ export function createAppsFixture() {
   const driver = { events: [], choices: [], fault: '' }
   globalThis.appsProbe = driver
   const event = (name) => driver.events.push(name)
+  const settings = new Map(
+    [...preferences].map(([id, properties]) => [
+      id,
+      {
+        id,
+        settings_schema: { type: 'object', additionalProperties: false, properties },
+        settings: Object.fromEntries(
+          Object.entries(properties).map(([key, f]) => [key, f.default]),
+        ),
+        settings_revision: fingerprint('settings:' + id),
+      },
+    ]),
+  )
+
+  function configure(id, method, body) {
+    const current = settings.get(id)
+    if (!current) return problem(404, 'not-found')
+    event(`settings:${method}:${id}`)
+    if (method === 'GET') {
+      assert.equal(body, null)
+      return Response.json(current)
+    }
+    assert.equal(method, 'PUT')
+    assert.deepEqual(Object.keys(body).sort(), ['base_settings_revision', 'settings'])
+    const { properties } = current.settings_schema
+    assert.deepEqual(Object.keys(body.settings).sort(), Object.keys(properties).sort())
+    for (const [key, field] of Object.entries(properties)) {
+      const value = body.settings[key]
+      if (field.type === 'integer') assert(Number.isSafeInteger(value))
+      else assert.equal(typeof value, field.type)
+      if (field.enum) assert(field.enum.includes(value))
+      if (typeof value === 'number') assert(value >= field.minimum && value <= field.maximum)
+      if (typeof value === 'string' && !field.enum)
+        assert([...value].length >= field.minLength && [...value].length <= field.maxLength)
+    }
+    if (driver.fault === 'settings-conflict') {
+      driver.fault = ''
+      current.settings.heading = '另一设备'
+      current.settings.count = 9
+      current.settings_revision = fingerprint('settings:' + next++)
+    }
+    if (body.base_settings_revision !== current.settings_revision) {
+      event('conflict:settings')
+      return problem(409, 'settings-conflict')
+    }
+    current.settings = body.settings
+    current.settings_revision = fingerprint('settings:' + next++)
+    if (driver.fault === 'settings-timeout') {
+      driver.fault = ''
+      event('timeout:settings')
+      throw new TypeError('synthetic response lost', { cause: { code: 'ETIMEDOUT' } })
+    }
+    return Response.json(current)
+  }
 
   function online(entry) {
     return !(entry.id === daylistId && driver.fault.startsWith('offline'))
@@ -194,7 +278,9 @@ export function createAppsFixture() {
           date,
           items: [
             { id: 'total', text: '记录总数：3' },
-            { id: 'type-audio', text: '音频：3' },
+            ...(settings.get(statsId).settings.by_type
+              ? [{ id: 'type-audio', text: 'audio：3' }]
+              : []),
           ],
         },
       })
@@ -302,8 +388,8 @@ export function createAppsFixture() {
       const call = method === 'POST' && path === '/app-calls'
       const id = call
         ? body.app_id
-        : path.startsWith(grantsPath + '/')
-          ? path.slice(grantsPath.length + 1)
+        : path.startsWith(grantsPath + '/') || path.startsWith(settingsPath + '/')
+          ? path.split('/').at(-1)
           : path.split('/')[2]
       const app = programs.find((p) => p.entry.id === id)
       if (!app) return problem(404, 'not-found')
@@ -331,6 +417,11 @@ export function createAppsFixture() {
         return new Response(null, { status: 204 })
       }
       if (!online(entry)) return problem(503, 'service-unavailable')
+      if (path === `${settingsPath}/${id}`) {
+        assert.equal(url.search, '')
+        if (method === 'PUT') assert.equal(init.headers.get('content-type'), 'application/json')
+        return configure(id, method, body)
+      }
       if (path === `${grantsPath}/${id}` && method === 'PUT') return access(entry, body)
       if (!entry.enabled) return problem(403, 'module-disabled')
       if (path === `${base}/resources/${entry.app_revision}/${variant}` && method === 'GET') {

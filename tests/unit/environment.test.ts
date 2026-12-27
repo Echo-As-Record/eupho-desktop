@@ -1,11 +1,42 @@
+import { join } from 'node:path'
 import { it, expect } from 'vitest'
 import { TEST_INSTANCE, TEST_ORIGIN, type Metadata } from '../../src/contracts/desktop'
-import { environmentFor, profileFor, build } from '../../src/shell/main/environment'
+import {
+  desktopName,
+  environmentFor,
+  profileFor,
+  profileRoot,
+  storageName,
+  build,
+} from '../../src/shell/main/environment'
 import { decodeMetadata } from '../../src/modules/raw-data'
 
 const origin = 'https://service.invalid'
 const instanceId = '01941f29-7c00-7a31-8d92-34a6d38c1e71'
 const release = { channel: 'release', production: { origin, instanceId } } as const
+it('Eupho 更名不改变默认资料目录、旧安全存储名称和设备空间', () => {
+  const root = profileRoot({
+    commandLine: { hasSwitch: () => false },
+    getPath: (name) => (name === 'appData' ? 'fake-home' : join('fake-home', desktopName)),
+  })
+  expect(desktopName).toBe('Eupho Desktop')
+  expect(storageName).toBe('EAR Desktop')
+  expect(join(root, profileFor(build).directory)).toBe(
+    join('fake-home', 'EAR Desktop', 'desktop-dev0-1'),
+  )
+})
+it('显式用户目录独立于品牌，也不会向默认用户目录回退', () => {
+  const custom = join('isolated', '独立 资料')
+  expect(
+    profileRoot({
+      commandLine: { hasSwitch: (name) => name === 'user-data-dir' },
+      getPath: (name) => {
+        expect(name).toBe('userData')
+        return custom
+      },
+    }),
+  ).toBe(custom)
+})
 it('内测、正式构建目录独立，只认配置的来源与实例组合，不从 normal 推断用途', () => {
   expect(profileFor(build).directory).toBe('desktop-dev0-1')
   expect(profileFor(release).directory).not.toBe(profileFor(build).directory)

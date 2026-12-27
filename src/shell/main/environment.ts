@@ -1,7 +1,21 @@
+import { join } from 'node:path'
 import { TEST_INSTANCE, TEST_ORIGIN, type Snapshot } from '../../contracts/desktop'
 
 type Endpoint = { origin: string; instanceId: string }
 type Build = { channel: 'development' } | { channel: 'release'; production: Endpoint }
+
+export const desktopName = 'Eupho Desktop'
+// This identity predates the public rename and is part of the safeStorage contract.
+export const storageName = 'EAR Desktop'
+
+export function profileRoot(runtime: {
+  commandLine: { hasSwitch(name: string): boolean }
+  getPath(name: 'userData' | 'appData'): string
+}) {
+  // The launcher already resolved --user-data-dir, including platform-specific paths.
+  if (runtime.commandLine.hasSwitch('user-data-dir')) return runtime.getPath('userData')
+  return join(runtime.getPath('appData'), storageName)
+}
 
 // Set only by the build. Never read production trust from a server response,
 // a renderer, or an environment variable. Server #115 is still pending.

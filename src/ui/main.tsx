@@ -18,7 +18,7 @@ function App() {
     setLocal(next)
   }
   return (
-    <main aria-label="EAR Desktop">
+    <main aria-label="Eupho Desktop">
       {user || local || session.pending === 'local-mic' ? (
         <Workspace
           session={session}

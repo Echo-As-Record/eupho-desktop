@@ -1,8 +1,9 @@
 import { app, BrowserWindow, dialog } from 'electron'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { registerDesktop } from './desktop'
-import { build, profileFor } from './environment'
+import { build, desktopName, profileFor, profileRoot, storageName } from './environment'
 
 const page = join(__dirname, '../../ui/index.html')
 let current: BrowserWindow | null = null
@@ -51,7 +52,7 @@ function requestClose(window: BrowserWindow | null, quit: boolean) {
 
 async function createWindow() {
   const window = new BrowserWindow({
-    title: 'EAR Desktop',
+    title: desktopName,
     width: 1120,
     height: 760,
     minWidth: 800,
@@ -98,7 +99,7 @@ async function createWindow() {
 
 function openWindow() {
   void createWindow().catch(() => {
-    console.error('EAR Desktop 窗口加载失败，请检查构建产物。')
+    console.error(`${desktopName} 窗口加载失败，请检查构建产物。`)
     app.exit(1)
   })
 }
@@ -108,6 +109,7 @@ app.on('window-all-closed', () => {
 })
 
 async function initialize() {
+  app.setName(desktopName)
   host = await registerDesktop(
     join(app.getPath('userData'), profileFor(build).directory),
     pathToFileURL(page).href,
@@ -125,15 +127,26 @@ async function initialize() {
   })
 }
 
-if (!app.requestSingleInstanceLock()) app.quit()
-else
-  void app
-    .whenReady()
-    .then(initialize)
-    .catch(() => {
-      dialog.showErrorBox(
-        'EAR Desktop 启动失败',
-        '本地存储无法打开或升级，请保留数据目录并检查版本、磁盘空间和备份。',
-      )
-      app.exit(1)
-    })
+function startupFailed() {
+  dialog.showErrorBox(
+    `${desktopName} 启动失败`,
+    '本地存储无法打开或升级，请保留数据目录并检查版本、磁盘空间和备份。',
+  )
+  app.exit(1)
+}
+
+try {
+  // Electron 45 chooses the macOS keychain service from app.name during startup,
+  // before ready. Keep the existing service as well as Chromium's Local State and
+  // the single-instance lock; changing only the SQLite subdirectory is not enough.
+  if (app.getName() === desktopName) app.setName(storageName)
+  const root = profileRoot(app)
+  mkdirSync(root, { recursive: true, mode: 0o700 })
+  app.setPath('userData', root)
+  app.setPath('sessionData', root)
+  if (!app.requestSingleInstanceLock()) app.quit()
+  else void app.whenReady().then(initialize).catch(startupFailed)
+} catch {
+  // Do not fall back to a new identity or expose the user's path in a stack trace.
+  startupFailed()
+}

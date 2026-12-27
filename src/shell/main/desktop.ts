@@ -358,6 +358,8 @@ export async function registerDesktop(
     cancelDownload: () => target.transfer.cancelDownload(),
     appsList: () => target.apps.list(),
     appGrants: () => target.apps.grants(),
+    appSettings: (_w, id, revision) => target.apps.settings(id, revision),
+    saveAppSettings: (_w, id, revision, change) => target.apps.saveSettings(id, revision, change),
     appRemove: (_w, id, revision) => target.apps.remove(id, revision),
     appOpen: (_w, id) => target.apps.open(id),
     appChange: (_w, id, delivery, policy, action) =>

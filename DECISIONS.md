@@ -1,8 +1,8 @@
-# EAR Desktop 架构决策
+# Eupho Desktop 架构决策
 
 ## D001
 
-**首版使用 Electron + React + TypeScript，业务规则独立于 Electron。** 2026-12-18 确定技术方向，尚未实现。适用于 macOS 和 Windows。关联 [Desktop #17](https://github.com/Echo-As-Record/EAR-Desktop/pull/17) 和 [服务端 #111](https://github.com/Echo-As-Record/Echo-As-Record/pull/111)。
+**首版使用 Electron + React + TypeScript，业务规则独立于 Electron。** 2026-12-18 确定技术方向，尚未实现。适用于 macOS 和 Windows。关联 [Desktop #17](https://github.com/Echo-As-Record/eupho-desktop/pull/17) 和 [服务端 #111](https://github.com/Echo-As-Record/Echo-As-Record/pull/111)。
 
 ### 选择与代价
 
@@ -131,3 +131,5 @@ Tauri 的包体和常驻资源开销可能更低，但会增加 Rust 边界及�
 **2026-12-25 实施进展。** 按会后明确的桌面端方向，优先打磨日常交互和[声明式应用宿主](ARCHITECTURE.md#声明式应用宿主)。取消独立服务器记录管理及其专用桥接，不将服务端每个 API 都变成导航页面。主程序使用当前账号的真实应用目录，应用添加、查看和撤回授权放在应用页。实现及合成窗口验证不等于具体应用已在线部署或跨端联调完成。
 
 **2026-12-26 协议迁移。** 依据[新版应用身份与授权](https://github.com/Echo-As-Record/Echo-As-Record/issues/116#issuecomment-8063993247)，应用隔离从安装 UUID 改为同一实例、账号内的 Module ID；应用契约指纹用于兼容性校验而非授权。旧稿不自动迁移。`dev0-2` 下随手清单已通过桌面单端线上读写；只读列表是独立的声明能力，仅完成候选样例验证。两端真机互读另验。
+
+**2026-12-27 实施进展。** 按 Core 0.11.0 的[个人设置契约](https://github.com/Echo-As-Record/Echo-As-Record/blob/e6d5c953f84d68f9ac3b7cc023b9e11ca088ce9b/API-Standard.md#模块个人设置)增加受限声明式设置。设置、启用与权限三个操作互不替代。Euphonium（简称 Eupho）为新产品名称；更名不改变历史数据归属、身份及 API 标识。

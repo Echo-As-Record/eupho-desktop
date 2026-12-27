@@ -168,7 +168,7 @@ export function Connection({ session }: { session: Session }) {
   }
   return (
     <>
-      <h2>{registering ? '注册 EAR 账号' : '登录 EAR'}</h2>
+      <h2>{registering ? '注册 Eupho 账号' : '登录 Eupho'}</h2>
       <div className="server-line">
         <Target snapshot={snapshot} />
         <button className="link" disabled={busy} onClick={() => change('server')}>
@@ -255,7 +255,7 @@ export function Connection({ session }: { session: Session }) {
           重新连接
         </button>
       )}
-      {registering && <small>注册后需重新登录。EAR 不保存密码。</small>}
+      {registering && <small>注册后需重新登录。Eupho 不保存密码。</small>}
       <button
         className="link switch"
         disabled={busy || (!registering && !snapshot.info)}

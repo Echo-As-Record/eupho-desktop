@@ -23,6 +23,8 @@ const operations = [
   'cancelDownload',
   'appsList',
   'appGrants',
+  'appSettings',
+  'saveAppSettings',
   'appRemove',
   'appOpen',
   'appChange',

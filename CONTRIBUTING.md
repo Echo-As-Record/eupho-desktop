@@ -1,8 +1,10 @@
-# EAR Desktop 开发与验收
+# Eupho Desktop 开发与验收
 
-先读 [README](README.md)、[架构](ARCHITECTURE.md)、[决策](DECISIONS.md)和[服务端维护的三端规范](https://github.com/Echo-As-Record/Echo-As-Record/blob/67e7841f3cfd9ed5a6c96b4894a6e8e5b0860f5d/EAR-Engineering-Standard.md)。日常从最新 `dev` 创建短期分支；本次重写在 [Draft PR #17](https://github.com/Echo-As-Record/EAR-Desktop/pull/17) 协作，代码未完成前不合并。`main` 仅供发布。
+先读 [README](README.md)、[架构](ARCHITECTURE.md)、[决策](DECISIONS.md)和[服务端维护的三端规范](https://github.com/Echo-As-Record/Echo-As-Record/blob/67e7841f3cfd9ed5a6c96b4894a6e8e5b0860f5d/EAR-Engineering-Standard.md)。日常从最新 `dev` 创建短期分支；桌面重写已通过 [PR #17](https://github.com/Echo-As-Record/eupho-desktop/pull/17) 合入 `dev`。`main` 仅供发布。
 
 ## 本地开发
+
+旧仓库的本地克隆可执行 `git remote set-url origin git@github.com:Echo-As-Record/eupho-desktop.git`（HTTPS 用户使用 `https://github.com/Echo-As-Record/eupho-desktop.git`）。不必改名工作目录。项目包名为 `eupho-desktop`，产品名为 `Eupho Desktop`。
 
 使用 Node.js 24 LTS（CI 基线）或 26，执行 `npm ci`。依赖变更一并提交锁文件。Electron 运行时在首次启动或窗口测试时下载，需能访问官方发布页；无需另装浏览器。若默认缓存不可写，可在当前终端将 `npm_config_cache` 和 `electron_config_cache` 分别指向仓库下的 `.cache/npm` 和 `.cache/electron`。
 
@@ -23,7 +25,11 @@
 
 ## 交付
 
-[主程序应用回归](tests/e2e/apps.spec.ts)使用合成目录与四份声明，覆盖慢网登录、添加、只读列表、草稿、冲突、按需授权和离线模块撤权。[随手清单](tests/fixtures/apps/daylist.page.json)与[候选统计](tests/fixtures/apps/stats.page.json)保持上游原始字节，不参与格式化。配合[宿主测试](tests/unit/app-host.test.ts)、[绑定测试](tests/unit/app-binding.test.ts)、[网络测试](tests/unit/apps-http.test.ts)、[草稿测试](tests/unit/app-drafts.test.ts)与[文本渲染测试](tests/unit/app-markdown.test.ts)。不得在产品代码内嵌测试应用、模拟凭据或回环服务。真实联调另行取得授权后，用专用合成账号核对目录与契约，选择空白日期，验证手写、读回、另一端旧修订、拒绝额外授权及退出后隔离。区分原生确认替身与真实系统安全存储。
+更名不迁移资料。主程序沿用系统应用数据目录下的 `EAR Desktop` 和原安全存储标识；显式 `--user-data-dir` 仍隔离生效。不得将内部 IPC 前缀、原有草稿密文绑定或上游服务名随品牌批量替换。跨版本钥匙串兼容性需用独立合成配置另验。
+
+[个人设置校验](tests/unit/module-settings.test.ts)和[设置网络验收](tests/unit/settings-http.test.ts)覆盖受限声明、大小边界和不可信回执。真实联调须单独授权，先核对模块 ID、账号和原值。无记录权限时只核对设置，不调用受保护的统计业务；临时改动后按最新修订恢复并读回，存在并发变化时停止而非覆盖。
+
+[主程序应用回归](tests/e2e/apps.spec.ts)使用合成目录与四份声明，覆盖慢网登录、添加、只读列表、草稿、冲突、按需授权和离线模块撤权。[随手清单](tests/fixtures/apps/daylist.page.json)与[每日统计](tests/fixtures/apps/stats.page.json)保持上游原始字节，不参与格式化。配合[宿主测试](tests/unit/app-host.test.ts)、[绑定测试](tests/unit/app-binding.test.ts)、[网络测试](tests/unit/apps-http.test.ts)、[草稿测试](tests/unit/app-drafts.test.ts)与[文本渲染测试](tests/unit/app-markdown.test.ts)。不得在产品代码内嵌测试应用、模拟凭据或回环服务。真实联调另行取得授权后，用专用合成账号核对目录与契约，选择空白日期，验证手写、读回、另一端旧修订、拒绝额外授权及退出后隔离。区分原生确认替身与真实系统安全存储。
 
 协议升级不更换本机 `desktop-dev0-1` 资料根目录，不改变 SQLite v5。首次在线复核通过后绑定可提升为 `dev0-2`。旧客户端不识别新版绑定；回退前备份新资料和两个版本的加密草稿，再用升级前整套备份恢复，勿直接改写绑定或覆盖新稿。
 
@@ -51,7 +57,7 @@
 
 ## 更新类型快照
 
-[HTTP 类型](src/contracts/api.generated.d.ts) 来自 [Core 0.9.0 联调契约](https://vps-hw.hangjuan.cn:20002/openapi.json)。2026-12-26 公开快照含 27 条路径、35 个操作（公共 2、`dev0-1` 临时兼容 12、`dev0-2` 21），原始 JSON 的 SHA-256 为 `d290bb79382cfde669c1ca1e0e7f4f48c8a3e59cd4db0d4b8a7021e3a577d09b`。生成类型不表示已部署某个应用。先检查 `/info` 和契约差异，再按需更新；构建与 CI 不在线拉取。生成工具依赖 TypeScript 5，通过独立 npm 执行缓存运行，不覆盖项目 TypeScript 6。
+[HTTP 类型](src/contracts/api.generated.d.ts) 来自 [Core 0.11.0 联调契约](https://vps-hw.hangjuan.cn:20002/openapi.json)。2026-12-27 公开快照含 28 条路径、37 个操作（公共 2、`dev0-1` 临时兼容 12、`dev0-2` 23），原始 JSON 的 SHA-256 为 `8fa8a1d28b4d749b8642f97839516bff968d6344464ccf477c796c8addf8f54e`。生成类型不表示已部署某个应用。先检查 `/info` 和契约差异，再按需更新；构建与 CI 不在线拉取。生成工具依赖 TypeScript 5，通过独立 npm 执行缓存运行，不覆盖项目 TypeScript 6。
 
 ```sh
 npm exec --yes --package=typescript@5.9.3 --package=openapi-typescript@7.13.0 -- openapi-typescript https://vps-hw.hangjuan.cn:20002/openapi.json -o src/contracts/api.generated.d.ts
