@@ -23,7 +23,7 @@ function controls(page: Page) {
     await page.getByLabel('用户名').fill('test_user')
     await page.getByLabel('密码').fill('synthetic-only')
     await button('登录').click()
-    await expect(button('账号文件')).toBeVisible()
+    await expect(button('账号菜单')).toBeVisible()
   }
   return { panel, button, group, login }
 }
@@ -76,26 +76,27 @@ test('统一设置：访客、草稿保护、共用偏好与换服前确认', as
     await group('更换服务器').click()
     await group('退出并更换服务器').click()
     await expect(page.getByLabel('服务器地址')).toBeVisible()
-    await expect(button('账号文件')).toHaveCount(0)
+    await expect(button('账号菜单')).toHaveCount(0)
   })
 })
 
-test('接收方与传输中心共用策略，暂停期间入队，关闭期间不补传', async () => {
+test('自动上传设置与上传管理共用策略，暂停期间入队，关闭期间不补传', async () => {
   await launch('transfer', async (page) => {
     const { panel, button, group, login } = controls(page)
     const importFile = async () => {
       await button('资料库').click()
-      await button('账号文件').click()
       await button('导入音频').click()
       await page.getByLabel('录音开始时间').fill('2026-12-17T14:00')
       await button('确认导入').click()
-      await expect(page.getByRole('status')).toContainText('已导入账号文件')
+      await expect(page.getByRole('status')).toContainText('已导入')
     }
     await login()
     await button('设置').click()
     await group('自动上传').click()
-    await group('暂停所有账号上传').click()
-    await expect(group('恢复所有账号上传')).toBeEnabled()
+    const pause = group('暂停全部上传')
+    await expect(pause).toHaveAccessibleDescription(/本机所有账号的手动上传、自动上传和重试/)
+    await pause.click()
+    await expect(group('恢复全部上传')).toBeEnabled()
     await panel.getByLabel('自动上传新导入的音频').check()
     await group('保存设置').click()
     await expect(panel.getByRole('status')).toHaveText('设置已保存')
@@ -108,7 +109,7 @@ test('接收方与传输中心共用策略，暂停期间入队，关闭期间�
     await group('关闭设置').click()
     await importFile()
     await button('上传管理').click()
-    await expect(button('恢复所有账号上传')).toBeVisible()
+    await expect(button('恢复全部上传')).toBeVisible()
     await expect(page.locator('.transfer-job')).toHaveCount(1)
     await button('自动上传设置').click()
     await expect(panel.getByLabel('自动上传新导入的音频')).toBeChecked()
@@ -121,8 +122,12 @@ test('接收方与传输中心共用策略，暂停期间入队，关闭期间�
     await panel.getByLabel('自动上传新导入的音频').check()
     await group('保存设置').click()
     await expect(panel).toHaveCount(0)
-    await button('恢复所有账号上传').click()
-    await expect(button('暂停所有账号上传')).toBeEnabled()
+    const resume = button('恢复全部上传')
+    await expect(resume).toHaveAccessibleDescription(/单独暂停的任务仍需逐个恢复/)
+    await expect(page.locator('.transfer-job').getByRole('button', { name: '恢复' })).toBeDisabled()
+    await resume.click()
+    await expect(button('暂停全部上传')).toBeEnabled()
+    await expect(page.locator('.transfer-job').getByRole('button', { name: '恢复' })).toBeEnabled()
     const result = await page.evaluate(() => window.ear.transfers())
     if (!result.ok) throw new Error(result.error)
     expect(result.value.jobs).toHaveLength(1)

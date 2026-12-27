@@ -122,7 +122,7 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
     await page.getByLabel('录音开始时间').fill('2026-12-17T14:00')
     await page.getByLabel('来源', { exact: true }).selectOption('voice_recorder')
     await page.getByRole('button', { name: '确认导入' }).click()
-    await expect(page.getByRole('status')).toHaveText('已导入账号文件')
+    await expect(page.getByRole('status')).toHaveText('已导入')
     await page.getByRole('button', { name: '检查文件' }).click()
     await expect(page.getByRole('status')).toContainText('已检查 1 个文件，未发现问题')
     await page.getByRole('button', { name: '上传', exact: true }).click()

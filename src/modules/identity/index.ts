@@ -98,7 +98,7 @@ export class Identity {
       return
     }
     this.awaitingCheck = true
-    this.notice = '暂时无法核验账号，资料已锁定。请联网后重新验证。'
+    this.notice = '暂时无法核验账号，资料已锁定。请稍后重新连接。'
     try {
       this.policy?.requireOnline?.(true)
     } catch (error) {

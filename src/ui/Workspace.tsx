@@ -9,7 +9,7 @@ import type { Session } from './useSession'
 import { CheckFiles, LibraryList } from './LibraryList'
 import { CaptureCenter } from './CaptureCenter'
 import { TransferCenter } from './TransferCenter'
-import { RemoteLibrary } from './RemoteLibrary'
+import { useRemoteFiles, RefreshFiles } from './RemoteLibrary'
 import { useTransfers, type TransferView } from './useTransfers'
 import { SettingsDialog, type SettingsGroup } from './SettingsDialog'
 import { AppCatalog, AppMark, useCatalog } from './apps/AppCatalog'
@@ -25,7 +25,6 @@ const titles = {
   catalog: '应用',
   app: '应用',
 }
-const locations = { account: '账号文件', local: '仅本机', remote: '服务器文件' }
 
 function syncLabel(view: TransferView, offline: boolean) {
   if (offline) return '等待联网'
@@ -51,7 +50,7 @@ export function Workspace({
   const { snapshot, run, sync, busy, pending, feedback } = session
   const { user, offline } = snapshot
   const [page, setPage] = useState<Page>('library')
-  const [location, setLocation] = useState<keyof typeof locations>(user ? 'account' : 'local')
+  const [reviewLocal, setReviewLocal] = useState(false)
   const [method, setMethod] = useState<CollectorId>('microphone')
   const [file, setFile] = useState<Selection | null>(null)
   const [settings, setSettings] = useState<SettingsGroup | null>(null)
@@ -66,9 +65,14 @@ export function Workspace({
   const canLeave = useRef(() => true)
   const catalog = useCatalog(session)
   const view = useTransfers(session)
-  const destination: Library = location === 'local' || !user ? 'local' : 'account'
+  // Browsing guest files must never redirect a new recording or import.
+  const destination: Library = user ? 'account' : 'local'
+  const unlinked = user ? snapshot.localItems.length : 0
+  const reviewing = page === 'library' && reviewLocal && unlinked > 0
+  const library = reviewing ? 'local' : destination
+  const remote = useRemoteFiles(session, page === 'library' && library === 'account')
   const transferring = /^[a-f0-9-]{36}$/.test(pending)
-  const selected = page === 'library' ? location : page
+  const selected = page === 'library' ? library : page
   const enabled = catalog.items.filter((m) => m.enabled)
   const displayed = active?.app ?? opening
   const activeName = displayed?.name
@@ -98,6 +102,7 @@ export function Workspace({
       return false
     setFile(null)
     setFocusItem(null)
+    setReviewLocal(false)
     setInspectApp(null)
     if (active) {
       void window.ear.appClose(active.ticket)
@@ -107,14 +112,13 @@ export function Workspace({
     return true
   }
   function go(next: Page, inspect: string | null = null) {
-    if (next === page && next !== 'catalog') return
+    if (next === page && next !== 'catalog' && !reviewing) return
     if (!leave()) return
     setPage(next)
     if (next === 'catalog') {
       setInspectApp(inspect)
       void catalog.refresh()
     }
-    if (next === 'capture' && location === 'remote') setLocation('account')
   }
   function openApp(app: AppSummary) {
     if (app.id === active?.app.id) return
@@ -151,7 +155,7 @@ export function Workspace({
         if (!selected) return
         setFile(selected)
         setMethod('file-import')
-        setLocation(destination)
+        setReviewLocal(false)
         setPage('capture')
       },
     )
@@ -159,7 +163,7 @@ export function Workspace({
   function saved() {
     setFile(null)
     setFocusItem(null)
-    setLocation(destination)
+    setReviewLocal(false)
     setPage('library')
   }
   const logout = (localOnly: boolean) => {
@@ -169,7 +173,9 @@ export function Workspace({
   }
   const syncStatus = syncLabel(view, offline)
   const emptyLibrary =
-    destination === 'local' ? !snapshot.localItems.length : !snapshot.items.length
+    library === 'local'
+      ? !snapshot.localItems.length
+      : !snapshot.items.length && !remote.rows.length && !remote.cursor
   const captureActions = (
     <div className="new-audio">
       <button
@@ -354,10 +360,12 @@ export function Workspace({
                   <Icon name="person" />
                   账号设置
                 </button>
-                <button disabled={busy} onClick={() => accountAction(() => session.refresh())}>
-                  <Icon name="refresh" />
-                  重新验证
-                </button>
+                {offline && (
+                  <button disabled={busy} onClick={() => accountAction(() => session.refresh())}>
+                    <Icon name="refresh" />
+                    重新连接
+                  </button>
+                )}
                 <button disabled={busy} onClick={() => accountAction(() => logout(false))}>
                   <Icon name="logout" />
                   退出登录
@@ -383,15 +391,28 @@ export function Workspace({
       <div className="page" data-page={page}>
         <header>
           <div className="page-title">
+            {reviewing && (
+              <button
+                className="plain"
+                aria-label="返回资料库"
+                title="返回资料库"
+                disabled={busy}
+                onClick={() => go('library')}
+              >
+                <Icon name="back" size={19} />
+              </button>
+            )}
             {displayed && <AppMark app={displayed} />}
-            <h1 title={activeName}>{activeName ?? titles[page]}</h1>
+            <h1 title={activeName}>{reviewing ? '未关联文件' : (activeName ?? titles[page])}</h1>
             {!user && <span className="guest">未登录</span>}
           </div>
           <div id="page-actions">
             {page === 'library' &&
-              location !== 'remote' &&
-              (emptyLibrary ? (
-                <CheckFiles session={session} library={destination} />
+              (reviewing ? null : emptyLibrary ? (
+                <>
+                  <CheckFiles session={session} library={library} />
+                  {library === 'account' && <RefreshFiles remote={remote} />}
+                </>
               ) : (
                 captureActions
               ))}
@@ -421,8 +442,9 @@ export function Workspace({
         <div className="content" key={active?.ticket ?? selected}>
           {offline && (
             <aside className="offline-note">
-              已离线，仍可录音和查看本机文件。
+              <Icon name="offline" /> 离线模式
               <button className="link" disabled={busy} onClick={() => session.refresh()}>
+                <Icon name="refresh" size={15} />
                 重新连接
               </button>
             </aside>
@@ -442,62 +464,48 @@ export function Workspace({
           )}
           {page === 'library' && (
             <>
-              <div className="library-tools">
-                {user ? (
-                  <nav className="library-locations" aria-label="资料位置">
-                    {(Object.keys(locations) as (keyof typeof locations)[]).map((k) => (
-                      <button
-                        key={k}
-                        aria-current={k === location ? 'page' : undefined}
-                        disabled={busy}
-                        onClick={() => {
-                          feedback('')
-                          setFocusItem(null)
-                          setLocation(k)
-                        }}
-                      >
-                        <Icon name={k} size={16} />
-                        {locations[k]}
-                      </button>
-                    ))}
-                  </nav>
-                ) : (
-                  <b className="local-title">
-                    <Icon name="local" /> {locations.local}
-                  </b>
-                )}
-              </div>
-              {destination === 'local' && (
+              {unlinked > 0 && !reviewing && (
+                <button
+                  className="unlinked-files"
+                  disabled={busy}
+                  onClick={() => {
+                    feedback('')
+                    setFocusItem(null)
+                    setReviewLocal(true)
+                  }}
+                >
+                  <Icon name="local" /> 本机有 {unlinked} 个未关联文件
+                  <span>查看</span>
+                  <Icon name="forward" size={15} />
+                </button>
+              )}
+              {library === 'local' && (
                 <div className="local-privacy">
                   <Icon name="local" />
-                  <span>不自动上传。共用此电脑账户的人也能看到这些文件。</span>
+                  <span>仅存本机，共用此电脑账户的人可见。</span>
                 </div>
               )}
-              {location === 'remote' && user ? (
-                <RemoteLibrary session={session} view={view} />
-              ) : (
-                <div className="panels server-panel library">
-                  <LibraryList
-                    transfers={view.status}
-                    manageUploads={() => go('sync')}
-                    emptyActions={captureActions}
-                    session={session}
-                    library={destination}
-                    focusItem={focusItem}
-                    onClaim={(id: string) => {
-                      setFocusItem({ id })
-                      setLocation('account')
-                    }}
-                  />
-                </div>
-              )}
+              <div className="panels server-panel library">
+                <LibraryList
+                  remote={remote}
+                  transfers={view.status}
+                  manageUploads={() => go('sync')}
+                  emptyActions={captureActions}
+                  session={session}
+                  library={library}
+                  focusItem={focusItem}
+                  onClaim={(id: string) => {
+                    setFocusItem({ id })
+                    setReviewLocal(false)
+                  }}
+                />
+              </div>
             </>
           )}
           {page === 'capture' && (
             <CaptureCenter
               session={session}
               library={destination}
-              changeLibrary={setLocation}
               method={method}
               changeMethod={setMethod}
               policy={view.status?.policy}
@@ -513,10 +521,7 @@ export function Workspace({
               session={session}
               view={view}
               openSettings={openSettings}
-              browse={() => {
-                setLocation('account')
-                go('library')
-              }}
+              browse={() => go('library')}
             />
           )}
           {page === 'catalog' &&
@@ -560,7 +565,7 @@ export function Workspace({
           openApp={openApp}
           openItem={(library, id) => {
             if (!leave()) return
-            setLocation(library)
+            setReviewLocal(library === 'local' && !!user)
             setFocusItem({ id })
             setPage('library')
           }}

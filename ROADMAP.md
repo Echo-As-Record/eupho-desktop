@@ -20,6 +20,10 @@
 - [x] Core 0.11.0 [应用设置](README.md#应用设置)：先设置后添加、类型校验、独立修订、恢复默认、冲突对照；[合成窗口](tests/e2e/apps.spec.ts)验证设置与授权分离、提交后超时只重读。
 - [x] 2026-12-27 macOS 26.7.3 arm64 / Electron 45.8.2，独立配置连接[维护恢复后的 20002](https://github.com/Echo-As-Record/Echo-As-Record/issues/115#issuecomment-8112033939)。未启用每日记录统计，切换个人设置并读回、恢复原值再核对；未授予记录读取权限。新随手清单在空白日期新增两项、排序并保存一次，离开重开后顺序、内容、ID 一致，测试会话已退出。不涉及旧模块数据迁移或手机互读。
 
+- [x] macOS 与 Windows 标题栏并入工作台；Windows 使用系统窗口按钮覆盖层，跟随系统主题。[布局回归](tests/e2e/layout.spec.ts)在 macOS 检查原生内容起点，并模拟 Windows 工具栏预留区。Windows 原生按钮、缩放、拖动和全屏切换另验。
+
+- [x] [统一资料库](README.md#本机资料与账号资料)：登录后只显示当前账号的本机与云端文件，按需查看未关联文件。采集按登录身份保存，无位置选择。图标展示状态，上传管理区分本机全局与单项暂停，在线隐藏重连。合成回归覆盖[跨页合并与下载](tests/e2e/transfer.spec.ts)、[未关联文件转入](tests/e2e/library.spec.ts)和[离线重连](tests/e2e/identity.spec.ts)；真实跨设备与 Windows 待验。
+
 - [x] [操作入口与状态提示](README.md#工作台导航)：空资料库直接新建或导入；按当前文件显示上传状态及进度入口。设置按用途命名，应用按声明生成新增按钮。保留录音、外发、上传及删除前的确认。
 
 - [x] 桌面界面第一版：可折叠侧栏、账号菜单和[本机快速查找](src/ui/QuickFind.tsx)；[按日分栏与键盘选中](tests/e2e/library.spec.ts)、[录音电平与分段提示](tests/e2e/microphone.spec.ts)、[应用目录、月历与就地编辑](tests/e2e/apps.spec.ts)。以合成资料验收浅色、深色和最小窗口；列表摘要不含音频回放或编辑功能。新版 UI 的实机反馈和跨设备体验另验。
@@ -39,7 +43,7 @@
 
 - [x] [只读源、单件恢复隔离、操作互斥及旧日志结算](tests/unit/storage-recovery.test.ts)。
 - [x] [下载发布前重验](tests/unit/remote.test.ts)、[回执中断](tests/unit/http.test.ts)、[维护期间登录锁定及重启](tests/e2e/identity.spec.ts)。
-- [x] [原生关窗排空](tests/e2e/microphone.spec.ts)、[本机录音跨登录过期](tests/e2e/local-recording.spec.ts)、[连续帧和延迟封段](tests/unit/recorder.test.ts)。
+- [x] [访客录音原生关窗排空](tests/e2e/microphone.spec.ts)、[登录过期时的账号录音归属](tests/e2e/local-recording.spec.ts)、[连续帧和延迟封段](tests/unit/recorder.test.ts)。
 - [x] [环境分类与原件解码](tests/unit/environment.test.ts)、[按件复核及授权策略](tests/unit/transfer-policy.test.ts)、[分层约束](tests/unit/boundaries.test.ts)。当前无生产绑定，未确认用途的服务不触发清理。
 - [ ] 真实服务和设备验收另做；不以合成时钟、模拟回收或测试环境替代生产数据保障。正式构建的应用身份、安装和升级仍在阶段 7。
 

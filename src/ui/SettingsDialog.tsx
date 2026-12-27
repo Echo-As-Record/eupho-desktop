@@ -65,11 +65,7 @@ function Account({
             {user ? (snapshot.remembered ? '已记住登录' : '仅本次登录') : '仅使用本机文件'}
           </small>
         </div>
-        {user ? (
-          <button className="quiet" disabled={busy} onClick={() => refresh()}>
-            重新验证
-          </button>
-        ) : (
+        {!user && (
           <button disabled={busy} onClick={login}>
             前往登录
           </button>
@@ -86,6 +82,11 @@ function Account({
           <b>当前服务器 · {offline ? '离线' : info ? '已连接' : '未连接'}</b>
           <code>{origin}</code>
         </div>
+        {user && offline && (
+          <button className="quiet" disabled={busy} onClick={() => refresh()}>
+            {session.pending === 'refresh' ? '连接中…' : '重新连接'}
+          </button>
+        )}
         <button
           className="quiet"
           disabled={busy}

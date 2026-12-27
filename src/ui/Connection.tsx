@@ -179,7 +179,7 @@ export function Connection({ session }: { session: Session }) {
       {snapshot.pendingRecheck && !registering && (
         <div className="actions">
           <button disabled={busy} onClick={() => session.refresh()}>
-            重新验证登录
+            {pending === 'refresh' ? '连接中…' : '重新连接'}
           </button>
           <button
             disabled={busy}
@@ -250,7 +250,7 @@ export function Connection({ session }: { session: Session }) {
               : '登录'}
         </button>
       </form>
-      {!snapshot.info && !busy && (
+      {!snapshot.info && !snapshot.pendingRecheck && !busy && (
         <button className="quiet wide" onClick={() => connect()}>
           重新连接
         </button>

@@ -340,7 +340,7 @@ export async function registerDesktop(
     claim: async (window, input) => {
       const id = requireId(input)
       if (settings.paused || target.identity.status.offline)
-        throw new TransferError('请先恢复上传并重新验证当前账号。', 'paused')
+        throw new TransferError('请先恢复上传并确认账号已连接。', 'paused')
       if (await library.claim(window, id)) await target.transfer.manual(id)
       return state()
     },
@@ -396,6 +396,9 @@ export async function registerDesktop(
       )
         return failure('denied', '不允许的请求来源。')
       const concurrent = [
+        // The account library reads a page in the background. Like appsList,
+        // this is read-only and Identity.authorized guards both sides of the await.
+        'remoteList',
         'transfers',
         'control',
         'cancelDownload',
@@ -413,7 +416,17 @@ export async function registerDesktop(
         return failure('busy', '请先停止录音。')
       if (busy && !concurrent && name !== 'micStop')
         return failure('busy', '操作进行中，请稍后再试。')
-      if (!['transfers', 'state', 'appsList', 'appGrants', 'appDraft', 'appClose'].includes(name))
+      if (
+        ![
+          'transfers',
+          'state',
+          'remoteList',
+          'appsList',
+          'appGrants',
+          'appDraft',
+          'appClose',
+        ].includes(name)
+      )
         target.transfer.stopCleaning()
       const ownsLock = !busy && !concurrent
       if (ownsLock) busy = true

@@ -111,10 +111,20 @@ globalThis.fetch = async (url, init) => {
   if (url === prefix + '/auth/logout') return new Response(null, { status: 204 })
   if (legacy && !url.startsWith(prefix + '/raw-data'))
     throw new Error('Legacy target only supports basic resources')
-  if (apps) return apps.respond(url.slice(prefix.length), init)
+  if (apps && !url.startsWith(prefix + '/raw-data?'))
+    return apps.respond(url.slice(prefix.length), init)
   if (url === prefix + '/modules' && init.method === 'GET') return Response.json({ modules: [] })
   if (url === prefix + '/users/me/module-grants' && init.method === 'GET')
     return Response.json({ grants: [] })
+  if (url.startsWith(prefix + '/raw-data?') && process.env.EAR_FAKE_STATE === 'list-error')
+    return new Response(null, { status: 503 })
+  if (url.startsWith(prefix + '/raw-data?') && transferTest && remote) {
+    if (new URL(url).searchParams.get('cursor') === 'next') {
+      const second = { ...remote, id: altId, file_name: '手机录音.m4a', capture_note: '另一台设备' }
+      return Response.json({ items: [remote, second], next_cursor: null })
+    }
+    return Response.json({ items: [remote], next_cursor: 'next' })
+  }
   if (url.startsWith(prefix + '/raw-data?'))
     return Response.json({ items: remote ? [remote] : [], next_cursor: null })
   if (remote && url === `${prefix}/raw-data/${remote.id}`) return Response.json(remote)

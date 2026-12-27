@@ -1,6 +1,6 @@
 import { test, expect, _electron as electron } from '@playwright/test'
 
-test('本机录音不随登录过期卸载，账号资料立即隐藏，停止后仍可核对本机副本', async () => {
+test('账号录音在登录过期后收尾到原账号，不转存到访客资料库', async () => {
   const app = await electron.launch({
     args: [
       '--user-data-dir=' + test.info().outputPath('local-recording'),
@@ -15,8 +15,8 @@ test('本机录音不随登录过期卸载，账号资料立即隐藏，停止�
     await page.getByLabel('用户名').fill('test_user')
     await page.getByLabel('密码').fill('synthetic-only')
     await button('登录').click()
-    await button('仅本机').click()
     await button('新建录音').click()
+    await expect(page.locator('.capture-target')).toContainText('test_user')
     await page.evaluate(() => {
       Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
         value: async () => {
@@ -39,13 +39,30 @@ test('本机录音不随登录过期卸载，账号资料立即隐藏，停止�
       Date.now = () => Date.UTC(2099, 0, 2)
       window.dispatchEvent(new Event('focus'))
     })
-    await expect(button('账号文件')).toHaveCount(0)
-    await expect(page.getByRole('alert')).toContainText('本机录音仍在继续')
-    await button('停止录音').click()
-    await expect(page.getByRole('status')).toContainText('录音已存到本机')
+    await expect(button('账号菜单')).toHaveCount(0)
+    await expect(page.getByRole('alert')).toContainText('录音已保存至原账号')
+    expect(await page.evaluate(() => window.ear.state())).toMatchObject({
+      ok: true,
+      value: { user: null, items: [], localItems: [], collectors: { recording: false } },
+    })
     await button('不登录，直接使用').click()
-    await expect(page.locator('article')).toHaveCount(1)
+    await expect(page.locator('article')).toHaveCount(0)
     await expect(button('上传')).toHaveCount(0)
+    await button('返回登录').click()
+    await app.evaluate(() => {
+      Date.now = () => Date.UTC(2026, 11, 27)
+    })
+    await page.evaluate(() => {
+      Date.now = () => Date.UTC(2026, 11, 27)
+    })
+    await page.getByLabel('用户名').fill('test_user')
+    await page.getByLabel('密码').fill('synthetic-only')
+    await button('登录').click()
+    await expect(page.getByRole('article')).toContainText('麦克风')
+    expect(await page.evaluate(() => window.ear.state())).toMatchObject({
+      ok: true,
+      value: { localItems: [], items: [{ capture: { collectorId: 'microphone' } }] },
+    })
   } finally {
     await app.close()
   }

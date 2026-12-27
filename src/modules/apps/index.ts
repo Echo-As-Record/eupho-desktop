@@ -182,7 +182,7 @@ export class AppHost {
   }
   private online() {
     const owner = this.identity.account()
-    if (this.identity.status.offline) throw new AppError('当前离线，请联网后重新验证。', 'network')
+    if (this.identity.status.offline) throw new AppError('当前离线，请重新连接。', 'network')
     return owner
   }
   private async current(token: string, view: Active) {

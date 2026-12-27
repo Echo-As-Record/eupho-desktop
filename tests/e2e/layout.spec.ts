@@ -31,25 +31,73 @@ test('桌面布局：最小窗口可访问导航、采集、资料、传输与�
     }
     await page.emulateMedia({ colorScheme: 'light' })
     await expect(button('登录')).toBeEnabled()
+    const mac = process.platform === 'darwin'
+    const windows = process.platform === 'win32'
+    if (windows) {
+      await expect(page.getByRole('main')).toHaveAttribute('data-titlebar', 'windows')
+      expect(
+        await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0]!.isMenuBarVisible(),
+        ),
+      ).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const overlay = (
+              navigator as Navigator & { windowControlsOverlay?: { visible: boolean } }
+            ).windowControlsOverlay
+            return overlay?.visible
+          }),
+        )
+        .toBe(true)
+    }
+    if (mac) {
+      const frame = await app.evaluate(({ BrowserWindow }) => {
+        const window = BrowserWindow.getAllWindows()[0]!
+        return {
+          outer: window.getBounds(),
+          content: window.getContentBounds(),
+          controls: window.getWindowButtonPosition(),
+        }
+      })
+      expect(frame.content.y).toBe(frame.outer.y)
+      expect(frame.controls).toEqual({ x: 14, y: 20 })
+      expect((await page.locator('.art .brand').boundingBox())!.y).toBeGreaterThanOrEqual(44)
+      await expect(page.locator('.art')).toHaveCSS('-webkit-app-region', 'drag')
+      await expect(button('不登录，直接使用')).toHaveCSS('-webkit-app-region', 'no-drag')
+    }
     await snapshot('login')
     await button('不登录，直接使用').click()
     await expect(button('返回登录')).toBeVisible()
     await expect(button('账号文件')).toHaveCount(0)
+    await expect(page.locator('.unlinked-files')).toHaveCount(0)
+    await expect(page.locator('.local-privacy')).toBeVisible()
     await expect(button('添加应用')).toHaveCount(0)
     await snapshot('guest')
     await button('返回登录').click()
     await page.getByLabel('用户名').fill('test_user')
     await page.getByLabel('密码').fill('synthetic-only')
     await button('登录').click()
-    await expect(button('账号文件')).toHaveAttribute('aria-current', 'page')
+    await expect(button('资料库')).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('navigation', { name: '资料位置' })).toHaveCount(0)
+    await expect(button('账号文件')).toHaveCount(0)
+    await expect(button('仅本机')).toHaveCount(0)
+    await expect(page.locator('.unlinked-files')).toHaveCount(0)
     await expect(button('添加应用')).toBeEnabled()
     await expect(button('服务器记录')).toHaveCount(0)
     await expect(page.locator('.lb-blank').getByRole('button')).toHaveText(['导入音频', '新建录音'])
     await expect(page.locator('header').getByRole('button', { name: '检查文件' })).toBeVisible()
+    if (mac) {
+      await expect(page.locator('.page > header')).toHaveCSS('-webkit-app-region', 'drag')
+      await expect(button('收起侧栏')).toHaveCSS('-webkit-app-region', 'no-drag')
+      expect((await page.locator('.rail-head .brand').boundingBox())!.x).toBeGreaterThanOrEqual(86)
+    }
     await snapshot('desk-empty')
     await button('收起侧栏').click()
     await expect(button('录音与导入')).toBeVisible()
-    await expect(page.locator('.sidebar')).toHaveCSS('width', '62px')
+    await expect(page.locator('.sidebar')).toHaveCSS('width', mac ? '86px' : '62px')
+    if (mac) expect((await button('展开侧栏').boundingBox())!.y).toBeGreaterThanOrEqual(44)
+    await snapshot('rail-collapsed')
     await button('展开侧栏').click()
     await button('账号菜单').click()
     const account = page.getByRole('dialog', { name: '当前账号' })
@@ -58,7 +106,8 @@ test('桌面布局：最小窗口可访问导航、采集、资料、传输与�
     await page.keyboard.press('Escape')
     await expect(account).toBeHidden()
     await button('导入音频').click()
-    await expect(page.getByLabel('保存到', { exact: true })).toBeDisabled()
+    await expect(page.getByLabel('保存到', { exact: true })).toHaveCount(0)
+    await expect(page.locator('.capture-target')).toContainText('test_user')
     await snapshot('import')
     await page.getByLabel('录音开始时间').fill('2026-12-17T14:00')
     await page.getByLabel('来源', { exact: true }).selectOption('voice_recorder')
@@ -79,7 +128,7 @@ test('桌面布局：最小窗口可访问导航、采集、资料、传输与�
     await snapshot('quick-find')
     await search.press('Enter')
     await expect(page.getByRole('article')).toContainText('ear-synthetic.m4a')
-    await expect(button('账号文件')).toHaveAttribute('aria-current', 'page')
+    await expect(button('资料库')).toHaveAttribute('aria-current', 'page')
     await button('快速查找').click()
     await search.fill('不存在的资料')
     await expect(results.getByRole('option')).toHaveCount(0)
@@ -89,7 +138,7 @@ test('桌面布局：最小窗口可访问导航、采集、资料、传输与�
     await expect(results.getByRole('option', { selected: true })).toContainText('录音与导入')
     await snapshot('quick-find-pages')
     await search.press('Escape')
-    await expect(button('账号文件')).toHaveAttribute('aria-current', 'page')
+    await expect(button('资料库')).toHaveAttribute('aria-current', 'page')
     await button('快速查找').click()
     await search.fill('录音与导入')
     await search.press('Enter')
@@ -98,6 +147,32 @@ test('桌面布局：最小窗口可访问导航、采集、资料、传输与�
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(800)
     await snapshot('capture-narrow')
     await button('资料库').click()
+    // Check the narrow Windows toolbar on every host. Only Windows exercises
+    // the real native overlay; other platforms check its CSS fallback space.
+    const main = page.getByRole('main')
+    const actual = await main.getAttribute('data-titlebar')
+    if (!windows) await main.evaluate((el) => el.setAttribute('data-titlebar', 'windows'))
+    try {
+      await expect(page.locator('.page > header')).toHaveCSS('-webkit-app-region', 'drag')
+      await expect(button('新建录音')).toHaveCSS('-webkit-app-region', 'no-drag')
+      const bounds = await page.evaluate(() => {
+        const overlay = (
+          navigator as Navigator & { windowControlsOverlay?: { getTitlebarAreaRect(): DOMRect } }
+        ).windowControlsOverlay
+        const rect = overlay?.getTitlebarAreaRect()
+        return {
+          safeRight: rect?.width ? rect.right : window.innerWidth - 138,
+          actionRight: document.querySelector('#page-actions')!.getBoundingClientRect().right,
+          title: document.querySelector('.page-title h1')!.getBoundingClientRect().width,
+        }
+      })
+      expect(bounds.actionRight).toBeLessThanOrEqual(bounds.safeRight)
+      expect(bounds.title).toBeGreaterThan(50)
+      await snapshot(windows ? 'windows-library' : 'windows-layout-simulation')
+    } finally {
+      if (!windows)
+        await main.evaluate((el, value) => el.setAttribute('data-titlebar', value), actual!)
+    }
     await button('详情').click()
     await snapshot('narrow')
     await button('录音与导入').click()
@@ -108,7 +183,7 @@ test('桌面布局：最小窗口可访问导航、采集、资料、传输与�
     await snapshot('preferences')
     await button('取消').click()
     await button('上传管理').click()
-    await expect(button('暂停所有账号上传')).toBeEnabled()
+    await expect(button('暂停全部上传')).toBeEnabled()
     await snapshot('queue')
     await page.emulateMedia({ colorScheme: 'dark' })
     await button('自动上传设置').click()
@@ -116,7 +191,7 @@ test('桌面布局：最小窗口可访问导航、采集、资料、传输与�
     await snapshot('settings-receiver')
     await button('关闭设置').click()
     await button('资料库').click()
-    await button('服务器文件').click()
+    await expect(button('服务器文件')).toHaveCount(0)
     await expect(button('下载到电脑')).toBeVisible()
     await snapshot('remote')
     await button('账号菜单').click()

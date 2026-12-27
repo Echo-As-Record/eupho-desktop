@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, dialog, nativeTheme } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -50,6 +50,14 @@ function requestClose(window: BrowserWindow | null, quit: boolean) {
   })
 }
 
+function windowsControls() {
+  return {
+    color: '#00000000',
+    symbolColor: nativeTheme.shouldUseDarkColors ? '#f0f1f3' : '#23262c',
+    height: 44,
+  }
+}
+
 async function createWindow() {
   const window = new BrowserWindow({
     title: desktopName,
@@ -58,6 +66,15 @@ async function createWindow() {
     minWidth: 800,
     minHeight: 640,
     show: false,
+    ...(process.platform === 'darwin' && {
+      titleBarStyle: 'hidden' as const,
+      trafficLightPosition: { x: 14, y: 20 },
+    }),
+    ...(process.platform === 'win32' && {
+      titleBarStyle: 'hidden' as const,
+      titleBarOverlay: windowsControls(),
+      autoHideMenuBar: true,
+    }),
     backgroundColor: '#ffffff',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -69,6 +86,13 @@ async function createWindow() {
   })
 
   current = window
+  if (process.platform === 'win32') {
+    const updateControls = () => {
+      if (!window.isDestroyed()) window.setTitleBarOverlay(windowsControls())
+    }
+    nativeTheme.on('updated', updateControls)
+    window.once('closed', () => nativeTheme.off('updated', updateControls))
+  }
   window.on('close', (event) => {
     if (!host.recording() && !closing) return
     event.preventDefault()

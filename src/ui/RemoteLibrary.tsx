@@ -1,150 +1,160 @@
-import { useEffect, useRef, useState } from 'react'
-import type { Receipt, RemoteItem } from '../contracts/desktop'
-import { Details } from './LibraryList'
-import { FileSummary, LibraryBrowser } from './LibraryBrowser'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Receipt, RemoteItem, Transfers } from '../contracts/desktop'
 import { Icon } from './Icon'
 import { Progress } from './TransferCenter'
 import type { Session } from './useSession'
-import type { TransferView } from './useTransfers'
 
-export function RemoteLibrary({ session, view }: { session: Session; view: TransferView }) {
-  const { run, busy, pending, feedback, snapshot } = session
-  const [rows, setRows] = useState<RemoteItem[] | null>(null)
-  const [cursor, setCursor] = useState<string | null>(null)
-  const [details, setDetails] = useState<RemoteItem | null>(null)
-  const [receipt, setReceipt] = useState<Receipt | null>(null)
-  const [canceling, setCanceling] = useState(false)
-  const loaded = useRef(false)
-  const downloading = view.status?.downloading
-  const disabled = busy || snapshot.offline
-  const downloadActive = pending === 'download'
+const empty = { rows: [] as RemoteItem[], cursor: null as string | null }
 
-  function list(next?: string) {
-    void run(
-      'remoteList',
-      () => window.ear.remoteList(next),
-      (page) => {
-        const unique = new Map((next ? (rows ?? []) : []).map((item) => [item.id, item]))
-        for (const row of page.items) unique.set(row.id, row)
-        setRows([...unique.values()])
-        setCursor(page.next_cursor)
-        if (!next) setDetails(null)
-      },
-    )
-  }
+export function useRemoteFiles(session: Session, enabled: boolean) {
+  const { user, origin, offline } = session.snapshot
+  const owner = enabled && user && !offline ? `${origin}/${user.id}` : null
+  const [page, setPage] = useState({ ...empty, owner: null as string | null })
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const current = useRef(session)
+  current.current = session
+  const generation = useRef(0)
+  const list = useCallback(
+    async (cursor?: string) => {
+      if (!owner) return
+      const request = ++generation.current
+      setLoading(true)
+      setFailed(false)
+      try {
+        const reply = await window.ear.remoteList(cursor)
+        if (generation.current !== request) return
+        if (!reply.ok) {
+          setFailed(true)
+          if (reply.code === 'session' || reply.code === 'instance-mismatch') {
+            current.current.lock(reply.error)
+          } else {
+            const state = await window.ear.state()
+            if (
+              generation.current === request &&
+              state.ok &&
+              (!state.value.user || state.value.offline)
+            )
+              current.current.sync(state.value)
+          }
+          return
+        }
+        setPage((previous) => {
+          const rows = new Map(
+            (cursor && previous.owner === owner ? previous.rows : []).map((row) => [row.id, row]),
+          )
+          for (const row of reply.value.items) rows.set(row.id, row)
+          return { owner, rows: [...rows.values()], cursor: reply.value.next_cursor }
+        })
+      } catch {
+        if (request === generation.current) setFailed(true)
+      } finally {
+        if (request === generation.current) setLoading(false)
+      }
+    },
+    [owner],
+  )
+
   useEffect(() => {
-    if (!disabled && !loaded.current) {
-      loaded.current = true
-      list()
+    const start = generation.current
+    setPage({ ...empty, owner: null })
+    setFailed(false)
+    setLoading(false)
+    void Promise.resolve().then(() => {
+      if (owner && generation.current === start) void list()
+    })
+    return () => {
+      generation.current++
     }
-  }, [disabled])
-
-  function download(id: string) {
-    setReceipt(null)
-    setCanceling(false)
-    void run(
-      'download',
-      () => window.ear.download(id),
-      (result) => {
-        setReceipt(result)
-        feedback('', result ? '下载完成，文件已核对' : '已取消下载')
-      },
-    )
+  }, [list, owner])
+  return {
+    ...(owner && page.owner === owner ? page : empty),
+    loading,
+    failed: !!owner && failed,
+    list,
+    disabled: !owner || loading || session.busy,
   }
+}
 
+export type RemoteFiles = ReturnType<typeof useRemoteFiles>
+
+export function RefreshFiles({ remote }: { remote: RemoteFiles }) {
+  return (
+    <button
+      className="plain"
+      aria-label="刷新"
+      title={remote.loading ? '正在刷新…' : '刷新账号文件'}
+      disabled={remote.disabled}
+      onClick={() => void remote.list()}
+    >
+      <Icon name={remote.loading ? 'clock' : 'refresh'} size={16} />
+    </button>
+  )
+}
+
+export function DownloadProgress({
+  session,
+  transfers,
+}: {
+  session: Session
+  transfers: Transfers | null
+}) {
+  const [canceling, setCanceling] = useState(false)
+  const downloading = transfers?.downloading
   async function cancel() {
     setCanceling(true)
     try {
       const response = await window.ear.cancelDownload()
-      if (!response.ok) feedback(response.error)
+      if (!response.ok) session.feedback(response.error)
     } catch {
-      feedback('未确认取消，请检查下载进度。')
+      session.feedback('未确认取消，请检查下载进度。')
     } finally {
       setCanceling(false)
     }
   }
-  const unavailable = snapshot.offline
-    ? '当前离线，无法查询服务器或下载原件。'
-    : !rows
-      ? pending === 'remoteList' || !loaded.current
-        ? '正在读取服务器…'
-        : '暂时无法读取服务器资料'
-      : undefined
   return (
-    <div className="panels server-panel library">
-      {snapshot.offline && !!rows?.length && <aside>{unavailable}</aside>}
-      {downloadActive && (
-        <div className="lb-progress">
-          <div className="row">
-            <b>{downloading ? '正在下载并检查文件' : '准备下载…'}</b>
-            <button className="quiet" disabled={canceling} onClick={() => void cancel()}>
-              取消下载
-            </button>
-          </div>
-          {downloading && <Progress done={downloading.received} total={downloading.total} />}
-        </div>
-      )}
-      <LibraryBrowser
-        scope="remote"
-        items={rows ?? []}
-        unavailable={unavailable}
-        tools={
-          <button className="link" disabled={disabled} onClick={() => list()}>
-            <Icon name="refresh" size={15} />
-            {pending === 'remoteList' ? '正在读取服务器…' : '刷新'}
-          </button>
-        }
-        more={
-          cursor !== null && (
-            <button className="quiet wide" disabled={disabled} onClick={() => list(cursor)}>
-              加载更多
-            </button>
-          )
-        }
-      >
-        {(row) => (
-          <>
-            <FileSummary item={row} status="已上传" />
-            <div className="lb-actions">
-              <button disabled={disabled} onClick={() => download(row.id)}>
-                <Icon name="download" size={15} />
-                下载到电脑
-              </button>
-              <button
-                className="quiet"
-                disabled={disabled}
-                aria-expanded={details?.id === row.id}
-                onClick={() => {
-                  if (details?.id === row.id) setDetails(null)
-                  else void run('detail', () => window.ear.remoteDetail(row.id), setDetails)
-                }}
-              >
-                {details?.id === row.id ? '收起详情' : '详情'}
-              </button>
-            </div>
-            {receipt?.id === row.id && (
-              <details className="lb-receipt">
-                <summary>下载详情</summary>
-                <code>
-                  原始数据 ID：{receipt.id}
-                  <br />
-                  {receipt.file_size_bytes} 字节
-                  <br />
-                  SHA-256：{receipt.sha256}
-                </code>
-              </details>
-            )}
-            {details?.id === row.id && (
-              <>
-                <small>
-                  账号 ID：{details.user_id} · 服务器保存时间：{details.uploaded_at}
-                </small>
-                <Details metadata={details} />
-              </>
-            )}
-          </>
-        )}
-      </LibraryBrowser>
+    <div className="lb-progress">
+      <div className="row">
+        <b>{downloading ? '正在下载并检查文件' : '准备下载…'}</b>
+        <button className="quiet" disabled={canceling} onClick={() => void cancel()}>
+          取消下载
+        </button>
+      </div>
+      {downloading && <Progress done={downloading.received} total={downloading.total} />}
     </div>
+  )
+}
+
+export function DownloadButton({
+  session,
+  id,
+  disabled,
+  done,
+}: {
+  session: Session
+  id: string
+  disabled: boolean
+  done: (receipt: Receipt | null) => void
+}) {
+  function download() {
+    done(null)
+    void session.run(
+      'download',
+      () => window.ear.download(id),
+      (result) => {
+        done(result)
+        session.feedback('', result ? '下载完成，文件已核对' : '已取消下载')
+      },
+    )
+  }
+  return (
+    <button
+      disabled={disabled}
+      onClick={download}
+      title="将服务器原件另存到电脑"
+      aria-label="下载到电脑"
+    >
+      <Icon name="download" size={16} /> 下载
+    </button>
   )
 }
