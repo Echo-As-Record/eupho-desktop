@@ -31,10 +31,13 @@ jobs:
 
   package:
     needs: verify
-    # Re-runs retain the original push event and ref.
+    # A rerun keeps the original event, ref, SHA and run ID. A dispatch is not a push.
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      !github.event.deleted && github.run_attempt == '1' && needs.verify.result == 'success'
+      !github.event.deleted && needs.verify.result == 'success'
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -45,22 +48,49 @@ jobs:
             target: windows-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      ARTIFACT_NAME: Eupho-Desktop-${{ matrix.target }}-${{ github.sha }}
     steps:
-      - uses: actions/checkout@v5
+      # Check inside each job: a single-job rerun can reuse stale upstream outputs.
+      - name: Check for a previous upload of this platform
+        id: plan
+        uses: actions/github-script@v8
+        with:
+          script: |
+            if (process.env.GITHUB_RUN_ATTEMPT === '1') return true
+            const name = process.env.ARTIFACT_NAME
+            const { data } = await github.rest.actions.listWorkflowRunArtifacts({
+              ...context.repo, run_id: context.runId, name,
+            })
+            if (data.total_count === 0 && data.artifacts.length === 0) return true
+            const [file] = data.artifacts
+            if (data.total_count !== 1 || data.artifacts.length !== 1 ||
+                file?.name !== name || file.expired !== false || !(file.size_in_bytes > 0)) {
+              throw new Error(`Cannot verify existing artifact: ${name}`)
+            }
+            core.info(`Reusing ${name} (artifact ${file.id}); no rebuild`)
+            return false
+      - if: steps.plan.outputs.result == 'true'
+        uses: actions/checkout@v5
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - if: steps.plan.outputs.result == 'true'
+        uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npm run package:desktop
+      - if: steps.plan.outputs.result == 'true'
+        run: npm ci
+      - if: steps.plan.outputs.result == 'true'
+        run: npm run package:desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - uses: actions/upload-artifact@v6
+      - if: steps.plan.outputs.result == 'true'
+        uses: actions/upload-artifact@v6
         with:
-          name: Eupho-Desktop-${{ matrix.target }}-${{ github.sha }}
+          name: ${{ env.ARTIFACT_NAME }}
+          overwrite: false
           if-no-files-found: error
           compression-level: 0
           path: |
