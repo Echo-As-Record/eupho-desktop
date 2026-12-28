@@ -30,6 +30,7 @@ export type AppGrant = {
 }
 export type AppSummary = AppGrant & {
   app_revision: string
+  has_settings?: boolean
   name: string
   version: string
   description: string | null

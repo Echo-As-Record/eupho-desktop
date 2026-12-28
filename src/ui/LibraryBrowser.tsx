@@ -9,12 +9,12 @@ import {
 import type { CaptureFields, Item, Library, RemoteItem } from '../contracts/desktop'
 import { Icon } from './Icon'
 import { bytes } from './TransferCenter'
+import { fileStatus, type LibraryEntry } from './libraryEntries'
 import './library.css'
 
-type Scope = Library | 'remote'
 type Entry = Item | RemoteItem
 type Selection = { id: string }
-const headings = { account: '本机保存', local: '本机文件', remote: '已上传的文件' }
+const headings = { account: '全部文件', local: '本机文件' }
 const clock = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit',
   minute: '2-digit',
@@ -79,7 +79,7 @@ export function FileSummary({ item, status }: { item: Entry; status: string }) {
         <span>状态</span>
         <div>{status}</div>
       </div>
-      {'metadata' in item && m.capture_note && (
+      {m.capture_note && (
         <p className="lb-note" dir="auto">
           {m.capture_note}
         </p>
@@ -88,15 +88,7 @@ export function FileSummary({ item, status }: { item: Entry; status: string }) {
   )
 }
 
-function Blank({
-  remote,
-  action,
-  unavailable,
-}: {
-  remote: boolean
-  action: ReactNode
-  unavailable?: string | undefined
-}) {
+function Blank({ action, unavailable }: { action: ReactNode; unavailable?: string | undefined }) {
   return (
     <div className="lb-blank">
       <svg
@@ -137,29 +129,29 @@ function Blank({
         />
         <path d="M60 16v9a4 4 0 0 0 4 4h9M44 65h17" stroke="currentColor" strokeWidth="1.5" />
         <g transform="translate(40 33)">
-          <Icon name={remote ? 'remote' : 'mic'} size={25} />
+          <Icon name="mic" size={25} />
         </g>
       </svg>
-      <h2>{unavailable ?? (remote ? '服务器上还没有文件' : '还没有录音')}</h2>
+      <h2>{unavailable ?? '还没有录音'}</h2>
       {action}
     </div>
   )
 }
 
 const initialFilters = { query: '', source: 'all', state: 'all' }
-type BrowserProps<T extends Entry> = {
-  scope: Scope
-  items: T[]
+type BrowserProps = {
+  scope: Library
+  items: LibraryEntry[]
   focusItem?: Selection | null | undefined
   tools: ReactNode
   emptyActions?: ReactNode
   uploadStatus?: ReadonlyMap<string, string>
   unavailable?: string | undefined
   more?: ReactNode
-  children: (selected: T) => ReactNode
+  children: (selected: LibraryEntry) => ReactNode
 }
 
-export function LibraryBrowser<T extends Entry>({
+export function LibraryBrowser({
   scope,
   items,
   focusItem,
@@ -169,28 +161,27 @@ export function LibraryBrowser<T extends Entry>({
   unavailable,
   more,
   children,
-}: BrowserProps<T>) {
-  const remote = scope === 'remote'
+}: BrowserProps) {
   const [filters, setFilters] = useState(initialFilters)
   const [selected, setSelected] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const opening = useRef(false)
   const { query, source: origin, state } = filters
   // Local snapshots put the newest import first; keep it selected even when
-  // its capture date is historical. Server cursors are ordered by upload time.
+  // its capture date is historical. Both sources display by capture time.
   const visible = useMemo(() => {
     const search = query.trim().toLocaleLowerCase()
     const rows = []
-    for (const item of items) {
+    for (const entry of items) {
+      const item = entry.file
       const m = metadata(item)
       const name = title(item)
       if (origin !== 'all' && origin !== (m.source_type ?? 'unknown')) continue
-      if (
-        state !== 'all' &&
-        'metadata' in item &&
-        state !== (item.receipt ? 'uploaded' : 'pending')
-      )
-        continue
+      const cloudOnly = !('metadata' in item)
+      const uploaded = cloudOnly || !!item.receipt
+      if (state === 'pending' && uploaded) continue
+      if (state === 'uploaded' && !uploaded) continue
+      if (state === 'cloud' && !cloudOnly) continue
       if (
         search &&
         ![name, m.file_name, m.capture_note, m.id].some((v) =>
@@ -198,15 +189,15 @@ export function LibraryBrowser<T extends Entry>({
         )
       )
         continue
-      const stamp = 'uploaded_at' in item ? item.uploaded_at : m.started_at
+      const stamp = m.started_at
       const time = Date.parse(stamp)
-      rows.push({ item, m, name, stamp, time, day: date.format(time) })
+      rows.push({ entry, m, name, stamp, time, day: date.format(time) })
     }
-    return remote ? rows : rows.sort((a, b) => b.time - a.time)
-  }, [items, query, origin, state, remote])
-  const preferred = selected ?? (items[0] && metadata(items[0]).id)
-  const current = visible.find((row) => row.m.id === preferred) ?? visible[0]
-  const currentId = current?.m.id
+    return rows.sort((a, b) => b.time - a.time)
+  }, [items, query, origin, state])
+  const preferred = selected ?? items[0]?.key
+  const current = visible.find((row) => row.entry.key === preferred) ?? visible[0]
+  const currentId = current?.entry.key
   useLayoutEffect(() => {
     if (!focusItem) return
     setSelected(focusItem.id)
@@ -250,7 +241,7 @@ export function LibraryBrowser<T extends Entry>({
     options[index]?.click()
   }
   if (!items.length && !more)
-    return <Blank action={emptyActions ?? tools} remote={remote} unavailable={unavailable} />
+    return <Blank action={emptyActions ?? tools} unavailable={unavailable} />
   const today = new Date()
   const yesterday = new Date(today)
   yesterday.setDate(today.getDate() - 1)
@@ -265,7 +256,7 @@ export function LibraryBrowser<T extends Entry>({
           <h2>
             {headings[scope]}{' '}
             <span>
-              {remote && more ? '已加载 ' : ''}
+              {more ? '已加载 ' : ''}
               {visible.length === items.length ? items.length : `${visible.length}/${items.length}`}
             </span>
           </h2>
@@ -277,23 +268,21 @@ export function LibraryBrowser<T extends Entry>({
             <input
               type="search"
               aria-label="搜索资料"
-              placeholder={remote ? '搜索已加载的文件' : '搜索文件名或备注'}
+              placeholder={more ? '搜索已加载的文件' : '搜索文件名或备注'}
               value={query}
               onChange={(e) => setFilters({ ...filters, query: e.target.value })}
             />
           </div>
-          {!remote && (
-            <select
-              aria-label="筛选来源"
-              value={origin}
-              onChange={(e) => setFilters({ ...filters, source: e.target.value })}
-            >
-              <option value="all">全部来源</option>
-              <option value="voice_recorder">录音笔</option>
-              <option value="microphone">麦克风</option>
-              <option value="unknown">未知来源</option>
-            </select>
-          )}
+          <select
+            aria-label="筛选来源"
+            value={origin}
+            onChange={(e) => setFilters({ ...filters, source: e.target.value })}
+          >
+            <option value="all">全部来源</option>
+            <option value="voice_recorder">录音笔</option>
+            <option value="microphone">麦克风</option>
+            <option value="unknown">未知来源</option>
+          </select>
           {scope === 'account' && (
             <select
               aria-label="筛选状态"
@@ -303,24 +292,21 @@ export function LibraryBrowser<T extends Entry>({
               <option value="all">全部状态</option>
               <option value="pending">未上传</option>
               <option value="uploaded">已上传</option>
+              <option value="cloud">仅云端</option>
             </select>
           )}
         </div>
         <div className="lb-scroll">
-          <div
-            ref={list}
-            role="listbox"
-            aria-label={remote ? '已加载的资料，按上传时间排列' : '资料列表，按采集时间排列'}
-            onKeyDown={navigate}
-          >
-            {visible.map(({ item, m, name, stamp, time, day }, index) => {
-              const active = m.id === currentId
+          <div ref={list} role="listbox" aria-label="资料列表，按采集时间排列" onKeyDown={navigate}>
+            {visible.map(({ entry, m, name, stamp, time, day }, index) => {
+              const active = entry.key === currentId
+              const job = 'metadata' in entry.file ? uploadStatus?.get(m.id) : undefined
+              const { label, icon } = fileStatus(entry, job)
               return (
-                <div role="presentation" key={m.id}>
+                <div role="presentation" key={entry.key}>
                   {visible[index - 1]?.day !== day && (
                     <div className="lb-day" aria-hidden="true">
                       {recent.get(day) ?? day}
-                      {remote ? '上传' : ''}
                     </div>
                   )}
                   <button
@@ -329,7 +315,7 @@ export function LibraryBrowser<T extends Entry>({
                     className="lb-entry"
                     aria-selected={active}
                     tabIndex={active ? 0 : -1}
-                    onClick={() => setSelected(m.id)}
+                    onClick={() => setSelected(entry.key)}
                   >
                     <Icon name={symbol(m)} size={18} />
                     <b title={name} dir="auto">
@@ -339,10 +325,15 @@ export function LibraryBrowser<T extends Entry>({
                     <time dateTime={stamp} title={day}>
                       {clock.format(time)} · {source(m)}
                     </time>
-                    {scope === 'account' && 'metadata' in item && (
-                      <span className={item.pendingUpload ? 'lb-waiting' : ''}>
-                        {uploadStatus?.get(m.id) ??
-                          (item.receipt ? '已上传' : item.pendingUpload ? '待确认' : '未上传')}
+                    {scope === 'account' && (
+                      <span
+                        className="lb-state"
+                        role="img"
+                        title={label}
+                        aria-label={label}
+                        data-warning={entry.conflict || icon === 'clock'}
+                      >
+                        {icon ? <Icon size={16} name={icon} /> : label}
                       </span>
                     )}
                   </button>
@@ -355,7 +346,7 @@ export function LibraryBrowser<T extends Entry>({
       </div>
       {current ? (
         <article className="lb-summary" aria-label="选中资料" key={currentId}>
-          {children(current.item)}
+          {children(current.entry)}
         </article>
       ) : (
         <div className="lb-no-match">

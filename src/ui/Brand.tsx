@@ -1,17 +1,9 @@
 export function Brand() {
   return (
     <div className="brand">
-      <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-        <rect width="40" height="40" rx="12" fill="#0d7962" />
-        <path
-          stroke="#f1fffb"
-          strokeWidth="3.2"
-          strokeLinecap="round"
-          d="M8 17v6m6-11v16m6-21v26m6-19v12m6-9v6"
-        />
-      </svg>
-      <b>
-        EAR <span>Desktop</span>
+      <img src="./eupho.svg" width="36" height="36" alt="" draggable={false} />
+      <b title="Euphonium · Eupho Desktop">
+        Eupho <span>Desktop</span>
       </b>
     </div>
   )

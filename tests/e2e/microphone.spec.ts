@@ -81,7 +81,8 @@ test('内置麦克风：权限取消、拒绝、合成音源录制、共用账�
     await expect(page.getByRole('timer')).not.toHaveText('00:00:00', { timeout: 8500 })
     await expect(button('账号菜单')).toBeDisabled()
     await expect(page.locator('.rec-peaks line').first()).toBeAttached()
-    await expect(page.getByLabel('保存到', { exact: true })).toBeDisabled()
+    await expect(page.getByLabel('保存到', { exact: true })).toHaveCount(0)
+    await expect(page.locator('.capture-target')).toContainText('test_user')
     await expect(button('录音与导入设置')).toBeDisabled()
     if (process.env.EAR_UI_PREVIEW === '1') {
       await expect(page.locator('.rec-peaks line').nth(19)).toBeAttached()
@@ -91,7 +92,7 @@ test('内置麦克风：权限取消、拒绝、合成音源录制、共用账�
       await page.emulateMedia({ colorScheme: 'light' })
     }
     await button('停止录音').click()
-    await expect(page.getByRole('status')).toHaveText('录音已存入账号文件')
+    await expect(page.getByRole('status')).toHaveText('录音已保存')
     const result = await page.evaluate(() => window.ear.state())
     if (!result.ok) throw new Error(result.error)
     const item = result.value.items[0]!
@@ -110,9 +111,12 @@ test('内置麦克风：权限取消、拒绝、合成音源录制、共用账�
     await expect(button('重新上传')).toBeVisible()
     // Keep the window open only on the second close, after native drain has
     // finished. This tests the real close event without shutting down Playwright.
-    await button('仅本机').click()
+    await button('账号菜单').click()
+    await button('退出登录').click()
+    await button('不登录，直接使用').click()
     await button('新建录音').click()
-    await expect(page.getByLabel('保存到', { exact: true })).toHaveValue('local')
+    await expect(page.locator('.capture-target')).toHaveText('仅存本机')
+    await expect(page.getByLabel('保存到', { exact: true })).toHaveCount(0)
     await button('开始录音').click()
     await expect(page.getByRole('timer')).not.toHaveText('00:00:00', { timeout: 8500 })
     await app.evaluate(({ BrowserWindow }) => {

@@ -1,7 +1,17 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Icon } from './Icon'
 import { LibraryBrowser, FileSummary } from './LibraryBrowser'
-import type { Item, Library, Metadata, RemoteItem, Snapshot, Transfers } from '../contracts/desktop'
+import type {
+  Item,
+  Library,
+  Metadata,
+  Receipt,
+  RemoteItem,
+  Snapshot,
+  Transfers,
+} from '../contracts/desktop'
+import { fileStatus, libraryEntries } from './libraryEntries'
+import { DownloadButton, DownloadProgress, RefreshFiles, type RemoteFiles } from './RemoteLibrary'
 import { states } from './TransferCenter'
 import type { Session } from './useSession'
 
@@ -81,6 +91,7 @@ function Rename({
 }
 
 type LibraryProps = {
+  remote: RemoteFiles
   emptyActions: ReactNode
   transfers: Transfers | null
   manageUploads: () => void
@@ -99,7 +110,15 @@ function LocalSummary({
   jobState,
   manageUploads,
   transfers,
-}: LibraryProps & { item: Item; jobState: string | undefined }) {
+  remote,
+  status,
+  serverActions,
+}: LibraryProps & {
+  item: Item
+  jobState: string | undefined
+  status: string
+  serverActions: ReactNode
+}) {
   const { run, busy, pending, snapshot, sync, feedback } = session
   const { metadata: m, receipt: r, displayName, pendingUpload } = item
   const local = library === 'local'
@@ -110,17 +129,19 @@ function LocalSummary({
     !!jobState &&
     (transfers?.policy.paused ||
       !transfers?.jobs.some((job) => job.id === m.id && job.state === 'blocked'))
-  const status =
-    jobState ?? (local ? '仅本机' : r ? '已上传' : pendingUpload ? '等待上传确认' : '未上传')
-
   function remove() {
     void run(
       'remove',
       () => window.ear.remove(library, m.id),
       (next) => {
         sync(next)
-        if (!records(next, library).some((row) => row.metadata.id === m.id) && (local || next.user))
+        if (
+          !records(next, library).some((row) => row.metadata.id === m.id) &&
+          (local || next.user)
+        ) {
           feedback('', '已删除本地副本')
+          if (!local && !remote.rows.some((row) => row.id === m.id)) void remote.list()
+        }
       },
     )
   }
@@ -152,7 +173,7 @@ function LocalSummary({
             onClaim(m.id)
             return {
               ...result,
-              error: `已转入账号，上传未确认。${result.error} 可在「账号文件」里重试。`,
+              error: `已转入账号，上传未确认。${result.error} 可在资料库重试。`,
             }
           }
         }
@@ -165,13 +186,13 @@ function LocalSummary({
         if (!target) return
         onClaim(m.id)
         if (target.receipt && !target.pendingUpload) feedback('', '已转入账号并上传成功')
-        else feedback('已转入账号，上传未确认。请在「账号文件」里重试。')
+        else feedback('已转入账号，上传未确认。请在资料库重试。')
       },
     )
   }
   return (
     <>
-      <FileSummary item={item} status={active ? '上传中…' : status} />
+      <FileSummary item={item} status={active ? '上传中…' : local ? '仅本机' : status} />
       {snapshot.user && !r && (
         <small className="lb-destination">
           上传至 <b>{snapshot.user.username}</b> ·{' '}
@@ -193,16 +214,25 @@ function LocalSummary({
             </button>
           )
         )}
+        {!editing && serverActions}
         <button
-          className="quiet"
+          className="plain"
           disabled={busy}
           aria-expanded={details}
+          title={details ? '收起详情' : '本机文件详情'}
+          aria-label={details ? '收起详情' : '详情'}
           onClick={() => setDetails(!details)}
         >
-          {details ? '收起详情' : '详情'}
+          <Icon name="info" />
         </button>
-        <button className="quiet" disabled={busy || editing} onClick={() => setEditing(true)}>
-          改名
+        <button
+          className="plain"
+          title="改名"
+          aria-label="改名"
+          disabled={busy || editing}
+          onClick={() => setEditing(true)}
+        >
+          <Icon name="edit" />
         </button>
       </div>
       {editing && (
@@ -255,6 +285,7 @@ function LocalSummary({
         <>
           <Details metadata={m} />
           <button className="link danger" disabled={busy || editing} onClick={remove}>
+            <Icon name="trash" size={15} />
             删除本地副本
           </button>
           {item.capture && (
@@ -290,16 +321,31 @@ export function CheckFiles({ session, library }: { session: Session; library: Li
     )
   }
   return (
-    <button className="link" disabled={busy} onClick={audit} title="检查文件是否缺失或损坏">
-      <Icon name="check" size={15} />
-      {pending === 'audit' ? '正在检查…' : '检查文件'}
+    <button
+      className="plain"
+      aria-label="检查文件"
+      disabled={busy}
+      onClick={audit}
+      title="检查本机文件是否缺失或损坏"
+    >
+      <Icon name={pending === 'audit' ? 'clock' : 'check'} size={17} />
     </button>
   )
 }
 
 export function LibraryList(props: LibraryProps) {
-  const { session, library, transfers } = props
+  const { session, library, transfers, remote } = props
   const items = records(session.snapshot, library)
+  const entries = useMemo(
+    () => libraryEntries(items, library === 'account' ? remote.rows : []),
+    [items, library, remote.rows],
+  )
+  const [receipt, setReceipt] = useState<Receipt | null>(null)
+  const [detailPage, setDetailPage] = useState<{ rows: RemoteItem[]; item: RemoteItem } | null>(
+    null,
+  )
+  const details = detailPage?.rows === remote.rows ? detailPage.item : null
+  const disabled = session.busy || session.snapshot.offline
   const jobs = library === 'account' ? (transfers?.jobs ?? []) : []
   const uploadStatus = new Map(
     jobs.map((job) => [
@@ -314,17 +360,124 @@ export function LibraryList(props: LibraryProps) {
     ]),
   )
   return (
-    <LibraryBrowser
-      scope={library}
-      uploadStatus={uploadStatus}
-      emptyActions={props.emptyActions}
-      items={items}
-      focusItem={props.focusItem}
-      tools={<CheckFiles session={session} library={library} />}
-    >
-      {(item) => (
-        <LocalSummary item={item} {...props} jobState={uploadStatus.get(item.metadata.id)} />
+    <>
+      {remote.failed && library === 'account' && (
+        <aside>
+          <Icon name="offline" size={16} />
+          云端文件加载失败
+          <button className="link" disabled={remote.disabled} onClick={() => void remote.list()}>
+            重试
+          </button>
+        </aside>
       )}
-    </LibraryBrowser>
+      {session.pending === 'download' && (
+        <DownloadProgress session={session} transfers={transfers} />
+      )}
+      <LibraryBrowser
+        scope={library}
+        uploadStatus={uploadStatus}
+        emptyActions={props.emptyActions}
+        items={entries}
+        focusItem={props.focusItem}
+        tools={
+          <div className="lb-tools">
+            <CheckFiles session={session} library={library} />
+            {library === 'account' && <RefreshFiles remote={remote} />}
+          </div>
+        }
+        unavailable={
+          library !== 'account'
+            ? undefined
+            : session.snapshot.offline || remote.failed
+              ? '本机暂无账号文件'
+              : remote.loading
+                ? '正在加载…'
+                : undefined
+        }
+        more={
+          library === 'account' &&
+          remote.cursor && (
+            <button
+              className="quiet wide"
+              disabled={remote.disabled}
+              onClick={() => void remote.list(remote.cursor!)}
+            >
+              加载更多
+            </button>
+          )
+        }
+      >
+        {(entry) => {
+          const { file, listed, conflict } = entry
+          const local = 'metadata' in file ? file : null
+          const id = 'metadata' in file ? file.metadata.id : file.id
+          const job = local ? uploadStatus.get(id) : undefined
+          const { label: status } = fileStatus(entry, job)
+          const available = library === 'account' && (listed || (!conflict && !!local?.receipt))
+          const expanded = details?.id === id && available && !remote.loading
+          const actions = available && (
+            <>
+              <DownloadButton session={session} id={id} disabled={disabled} done={setReceipt} />
+              <button
+                className="plain"
+                disabled={disabled || remote.loading}
+                title="服务器详情"
+                aria-label="服务器详情"
+                aria-expanded={expanded}
+                onClick={() => {
+                  if (expanded) setDetailPage(null)
+                  else
+                    void session.run(
+                      'detail',
+                      () => window.ear.remoteDetail(id),
+                      (item) => setDetailPage({ rows: remote.rows, item }),
+                    )
+                }}
+              >
+                <Icon name="remote" />
+              </button>
+            </>
+          )
+          return (
+            <>
+              {local ? (
+                <LocalSummary
+                  item={local}
+                  {...props}
+                  jobState={job}
+                  status={status}
+                  serverActions={actions}
+                />
+              ) : (
+                <>
+                  <FileSummary item={file} status={status} />
+                  <div className="lb-actions">{actions}</div>
+                </>
+              )}
+              {available && receipt?.id === id && (
+                <details className="lb-receipt">
+                  <summary>下载详情</summary>
+                  <code>
+                    原始数据 ID：{receipt.id}
+                    <br />
+                    {receipt.file_size_bytes} 字节
+                    <br />
+                    SHA-256：{receipt.sha256}
+                  </code>
+                </details>
+              )}
+              {expanded && (
+                <>
+                  <small>
+                    账号 ID：{details.user_id} · 服务器保存时间：{details.uploaded_at}
+                  </small>
+                  <Details metadata={details} />
+                </>
+              )}
+            </>
+          )
+        }}
+      </LibraryBrowser>
+    </>
   )
 }

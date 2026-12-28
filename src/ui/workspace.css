@@ -16,7 +16,6 @@
   border-right: 1px solid var(--line);
   user-select: none;
 }
-.rail-head,
 .page > header,
 .page-title,
 #page-actions,
@@ -25,8 +24,6 @@
 .sidebar button.settings-trigger,
 .sidebar .profile,
 .account-pop button,
-.library-locations,
-.local-title,
 .catalog-line,
 .catalog-group h3,
 .catalog-note,
@@ -37,24 +34,26 @@
   align-items: center;
 }
 .rail-head {
-  height: 64px;
+  display: grid;
+  grid-template-rows: 54px 32px;
+  align-items: center;
   flex: none;
-  justify-content: space-between;
-  padding: 0 0 0 8px;
+  padding: 0 0 10px 6px;
 }
 .rail-head .brand {
-  gap: 8px;
-  font-size: 18px;
-  letter-spacing: -0.45px;
+  gap: 9px;
+  font-size: 20px;
+  letter-spacing: -0.65px;
 }
-.rail-head .brand svg {
-  width: 29px;
-  height: 29px;
+.rail-head .brand img {
+  width: 32px;
+  height: 32px;
 }
 .rail-head .brand span {
   display: none;
 }
 .rail-switch {
+  justify-self: end;
   margin-right: 2px;
 }
 .sidebar nav {
@@ -268,10 +267,12 @@
   padding-inline: 9px;
 }
 .workspace[data-collapsed='true'] .rail-head {
-  justify-content: center;
+  grid-template-rows: 1fr;
+  height: 64px;
   padding: 0;
 }
 .workspace[data-collapsed='true'] .rail-switch {
+  justify-self: center;
   margin: 0;
 }
 .workspace[data-collapsed='true'] .rail-head .brand,
@@ -423,40 +424,27 @@
   flex: 1;
   min-height: 0;
 }
-.library-tools {
-  margin-bottom: 20px;
-}
-.library-locations {
-  gap: 5px;
-  flex-wrap: wrap;
-}
-.library-locations button,
-.local-title {
-  padding: 6px 12px;
-  gap: 7px;
+.content > button.unlinked-files {
+  justify-content: flex-start;
+  margin-bottom: 14px;
+  padding: 9px 12px;
+  gap: 8px;
   font-size: 13px;
-  background: none;
-  color: var(--muted);
+  background: var(--rail);
+  color: var(--ink);
   font-weight: 500;
-  border: 0;
-  border-radius: 7px;
-  min-height: 33px;
 }
-.library-locations button:enabled:hover {
-  background: var(--rail);
-  color: var(--ink);
+.content > button.unlinked-files:enabled:hover {
+  background: var(--tint);
 }
-.library-locations button[aria-current] {
-  background: var(--rail);
-  color: var(--ink);
-  font-weight: 600;
+.unlinked-files span {
+  margin-left: auto;
 }
-.library-locations button[aria-current] svg {
+.unlinked-files :is(span, svg:last-child) {
   color: var(--green);
 }
-.local-title {
-  padding-left: 0;
-  color: var(--ink);
+.content > .library:first-child .lb-browser {
+  border-top: none;
 }
 .page[data-page='library'] .local-privacy {
   font-size: 12px;
@@ -530,6 +518,18 @@
 }
 .catalog-line {
   gap: 13px;
+}
+.catalog-line .app-preferences {
+  color: var(--ink);
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .catalog-line {
+    gap: 8px;
+  }
+  .catalog-line .app-preferences span {
+    display: none;
+  }
 }
 .catalog-line .app-mark {
   width: 42px;
@@ -752,7 +752,7 @@ kbd {
     --gutter: 18px;
   }
   .page > header,
-  .rail-head {
+  .workspace[data-collapsed='true'] .rail-head {
     min-height: 56px;
     height: 56px;
   }
@@ -777,10 +777,51 @@ kbd {
   .sidebar {
     padding-bottom: 7px;
   }
-  .library-tools {
-    margin-bottom: 14px;
-  }
   .page > .beta-warning {
     padding-block: 6px;
+  }
+}
+
+/* In the narrow rail the expand button must sit below the traffic lights. */
+main[data-titlebar='mac'] {
+  .workspace[data-collapsed='true'] {
+    --sidebar-width: 86px;
+  }
+  .workspace[data-collapsed='true'] .rail-head {
+    height: 80px;
+    padding: 44px 0 0;
+  }
+}
+
+/* Windows overlays the OS caption buttons on the right. Account for the
+   actual display scale and keep the toolbar clear before the first resize. */
+main[data-titlebar='windows'] {
+  --caption-width: clamp(138px, calc(100vw - env(titlebar-area-width, 0px)), 180px);
+  .page > header {
+    padding-right: calc(var(--caption-width) + 12px);
+  }
+  .signin {
+    padding-top: max(48px, env(titlebar-area-height, 44px));
+  }
+  .login::before {
+    content: '';
+    position: absolute;
+    inset: 0 var(--caption-width) auto 0;
+    height: 40px;
+    -webkit-app-region: drag;
+    pointer-events: none;
+  }
+}
+
+main:is([data-titlebar='mac'], [data-titlebar='windows']) {
+  .art {
+    padding-top: max(60px, 7vh);
+  }
+  &:not(:has(dialog[open], :popover-open)) :is(.art, .rail-head, .page > header) {
+    -webkit-app-region: drag;
+    user-select: none;
+  }
+  :is(.art, .rail-head, .page > header) :is(button, input, select, a, #page-actions) {
+    -webkit-app-region: no-drag;
   }
 }

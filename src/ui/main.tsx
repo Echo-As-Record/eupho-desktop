@@ -7,6 +7,12 @@ import { Connection, ServerForm } from './Connection'
 import { Workspace } from './Workspace'
 import { useSession, type Session } from './useSession'
 
+const titlebar = navigator.platform.startsWith('Mac')
+  ? 'mac'
+  : navigator.platform.startsWith('Win')
+    ? 'windows'
+    : 'system'
+
 function App() {
   const session = useSession()
   const { user } = session.snapshot
@@ -18,7 +24,7 @@ function App() {
     setLocal(next)
   }
   return (
-    <main aria-label="EAR Desktop">
+    <main aria-label="Eupho Desktop" data-titlebar={titlebar}>
       {user || local || session.pending === 'local-mic' ? (
         <Workspace
           session={session}

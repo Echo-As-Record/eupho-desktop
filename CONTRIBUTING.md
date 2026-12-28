@@ -1,8 +1,12 @@
-# EAR Desktop 开发与验收
+# Eupho Desktop 开发与验收
 
-先读 [README](README.md)、[架构](ARCHITECTURE.md)、[决策](DECISIONS.md)和[服务端维护的三端规范](https://github.com/Echo-As-Record/Echo-As-Record/blob/67e7841f3cfd9ed5a6c96b4894a6e8e5b0860f5d/EAR-Engineering-Standard.md)。日常从最新 `dev` 创建短期分支；本次重写在 [Draft PR #17](https://github.com/Echo-As-Record/EAR-Desktop/pull/17) 协作，代码未完成前不合并。`main` 仅供发布。
+先读 [README](README.md)、[架构](ARCHITECTURE.md)、[决策](DECISIONS.md)和[服务端维护的三端规范](https://github.com/eupho-project/eupho-server/blob/67e7841f3cfd9ed5a6c96b4894a6e8e5b0860f5d/EAR-Engineering-Standard.md)。日常从最新 `dev` 创建短期分支；桌面重写已通过 [PR #17](https://github.com/eupho-project/eupho-desktop/pull/17) 合入 `dev`。`main` 仅供发布。
 
 ## 本地开发
+
+旧仓库的本地克隆可执行 `git remote set-url origin git@github.com:eupho-project/eupho-desktop.git`（HTTPS 用户使用 `https://github.com/eupho-project/eupho-desktop.git`）。不必改名工作目录。项目包名为 `eupho-desktop`，产品名为 `Eupho Desktop`。
+
+登录页、侧栏和页面图标共用 [Eupho 矢量标识](src/ui/public/eupho.svg)。替换时同步导出 [Dock 图标](src/ui/public/eupho-dock.png)（1024 × 1024 透明底、主体 824 × 824 居中）与 [Windows 窗口图标](src/ui/public/eupho.ico)（16、20、24、32、40、48、64、96、128、256 像素）。Vite 直接复制这些资源，不在启动时联网取图。安装包图标、签名及安装身份在发行阶段另验。
 
 使用 Node.js 24 LTS（CI 基线）或 26，执行 `npm ci`。依赖变更一并提交锁文件。Electron 运行时在首次启动或窗口测试时下载，需能访问官方发布页；无需另装浏览器。若默认缓存不可写，可在当前终端将 `npm_config_cache` 和 `electron_config_cache` 分别指向仓库下的 `.cache/npm` 和 `.cache/electron`。
 
@@ -17,13 +21,26 @@
 | `npm run test:e2e` | 在构建后用 Playwright 打开真实 Electron 窗口并退出，测试用户目录在 `test-results` 下 |
 | `npm run check` | 依次检查格式、依赖、类型、单测、构建和窗口，需图形桌面 |
 
+## 日常验证
+
+按改动选最小相关范围，不把每次编辑当作一次交付：
+
+- 仅文档：检查链接与 Git 差异，不启动 Electron。
+- 业务逻辑：指定测试文件，例如 `npx vitest run tests/unit/transfer-policy.test.ts`。不要用 `npm test -- 文件名` 做过滤，默认脚本已包含整个单测目录。
+- 界面或窗口：产品代码有变化时先 `npm run build`，再选相关流程，例如 `npm run test:e2e -- tests/e2e/settings.spec.ts -g 统一设置`。只改测试且构建仍匹配时直接复用。
+- 跨层改动按影响补充类型、依赖和相关路径验证。优先复用合成样本，独立保留身份隔离、撤权和资料恢复等关键断言。定向结果不代表全量通过。
+
 ## 独立实验
 
 修改 [Preview 0.2](experiments/preview-02/README.md) 时，按其指南在独立目录准备依赖和固定的 Server 输入，再执行该目录的 `npm run check`。根目录检查不运行模拟服务，正式构建不依赖 Python 或实验包。不要提交模拟资料库、运行配置、上游副本或验收截图。
 
 ## 交付
 
-[主程序应用回归](tests/e2e/apps.spec.ts)使用合成目录与四份声明，覆盖慢网登录、添加、只读列表、草稿、冲突、按需授权和离线模块撤权。[随手清单](tests/fixtures/apps/daylist.page.json)与[候选统计](tests/fixtures/apps/stats.page.json)保持上游原始字节，不参与格式化。配合[宿主测试](tests/unit/app-host.test.ts)、[绑定测试](tests/unit/app-binding.test.ts)、[网络测试](tests/unit/apps-http.test.ts)、[草稿测试](tests/unit/app-drafts.test.ts)与[文本渲染测试](tests/unit/app-markdown.test.ts)。不得在产品代码内嵌测试应用、模拟凭据或回环服务。真实联调另行取得授权后，用专用合成账号核对目录与契约，选择空白日期，验证手写、读回、另一端旧修订、拒绝额外授权及退出后隔离。区分原生确认替身与真实系统安全存储。
+更名不迁移资料。主程序沿用系统应用数据目录下的 `EAR Desktop` 和原安全存储标识；显式 `--user-data-dir` 仍隔离生效。不得将内部 IPC 前缀、原有草稿密文绑定或上游服务名随品牌批量替换。跨版本钥匙串兼容性需用独立合成配置另验。
+
+[个人设置校验](tests/unit/module-settings.test.ts)和[设置网络验收](tests/unit/settings-http.test.ts)覆盖受限声明、大小边界和不可信回执。真实联调须单独授权，先核对模块 ID、账号和原值。无记录权限时只核对设置，不调用受保护的统计业务；临时改动后按最新修订恢复并读回，存在并发变化时停止而非覆盖。
+
+[主程序应用回归](tests/e2e/apps.spec.ts)使用合成目录与四份声明，覆盖慢网登录、添加、只读列表、草稿、冲突、按需授权和离线模块撤权。[随手清单](tests/fixtures/apps/daylist.page.json)与[每日统计](tests/fixtures/apps/stats.page.json)保持上游原始字节，不参与格式化。配合[宿主测试](tests/unit/app-host.test.ts)、[绑定测试](tests/unit/app-binding.test.ts)、[网络测试](tests/unit/apps-http.test.ts)、[草稿测试](tests/unit/app-drafts.test.ts)与[文本渲染测试](tests/unit/app-markdown.test.ts)。不得在产品代码内嵌测试应用、模拟凭据或回环服务。真实联调另行取得授权后，用专用合成账号核对目录与契约，选择空白日期，验证手写、读回、另一端旧修订、拒绝额外授权及退出后隔离。区分原生确认替身与真实系统安全存储。
 
 协议升级不更换本机 `desktop-dev0-1` 资料根目录，不改变 SQLite v5。首次在线复核通过后绑定可提升为 `dev0-2`。旧客户端不识别新版绑定；回退前备份新资料和两个版本的加密草稿，再用升级前整套备份恢复，勿直接改写绑定或覆盖新稿。
 
@@ -33,13 +50,17 @@
 
 阶段 6 的[传输中心测试](tests/e2e/transfer.spec.ts)使用独立目录和模拟服务器。真实往返须另外授权：使用测试账号与合成音频，记下原始数据 ID 和 SHA-256，核对首次 201、相同 ID 重试 200 与原回执、同 ID 异内容 409；重新登录后检查列表、详情和独立下载的逐字节一致性。共享测试库不得开启自动清理，重启服务端需预先与负责人协调。只报告状态和合成数据校验结果，不公开凭据。
 
-新版人读术语参照[三端术语提案 #117](https://github.com/Echo-As-Record/Echo-As-Record/blob/4af554a234c4f085a4f02265b049a150c4b95c70/docs/proposals/glossary-record-activity.md)。原始数据指文件和采集信息，原件仅指文件本身。提案已合入 `dev`，不等于新接口已冻结。修改设置时须同时检查[统一入口和快捷入口](tests/e2e/settings.spec.ts)，不能创建第二套授权状态。
+新版人读术语参照[三端术语提案 #117](https://github.com/eupho-project/eupho-server/blob/4af554a234c4f085a4f02265b049a150c4b95c70/docs/proposals/glossary-record-activity.md)。原始数据指文件和采集信息，原件仅指文件本身。提案已合入 `dev`，不等于新接口已冻结。修改设置时须同时检查[统一入口和快捷入口](tests/e2e/settings.spec.ts)，不能创建第二套授权状态。
 
-阶段 4 用[本机资料窗口测试](tests/e2e/library.spec.ts)模拟系统确认、文件选择、回收站和首次发送失败；[存储故障测试](tests/unit/library.test.ts)构造提交前后状态，核对唯一可见空间及待传意图。验收真实回收站须另用可丢弃的合成资料。传输替身只验证统一的请求边界，不证明真实 EarLink 可用。
+[处理器回归](tests/unit/processors.test.ts)分别检查角色、在线版本、设置修订与授权修订。在[合成窗口](tests/e2e/apps.spec.ts)验证先配置再授权、冲突后保留两端不同字段、部分授权单独扩权及处理器离线撤权后保留设置。
 
-执行 `npm run check`、`git diff --check` 和 `git diff --cached --check`。核对文档链接；按 [PR 模板](.github/pull_request_template.md) 说明平台、检查结果与缺口。变更行为时同步说明和测试，长期取舍先由人确认并保留决策历史。至少一名非作者开发者审核。
+阶段 4 用[本机资料窗口测试](tests/e2e/library.spec.ts)模拟系统确认、文件选择、回收站和首次发送失败。手动重试使用 `422`，等到「需要处理」后重试并核对回执和空队列；`503` 会自动退避重试，另由[队列测试](tests/unit/queue.test.ts)覆盖。[存储故障测试](tests/unit/library.test.ts)构造提交前后状态，核对唯一可见空间及待传意图。验收真实回收站须另用可丢弃的合成资料。传输替身只验证统一的请求边界，不证明真实 EarLink 可用。
+
+正式提请合并或发布前集中执行 `npm run check`，同一版本不重复全检。执行 `git diff --check` 和 `git diff --cached --check`，核对文档链接；按 [PR 模板](.github/pull_request_template.md) 说明平台、检查结果与缺口。变更行为时同步说明和测试，长期取舍先由人确认并保留决策历史。至少一名非作者开发者审核。
 
 [GitHub Actions](.github/workflows/desktop.yml) 在 macOS 与 Windows 分别执行干净安装和工程检查。窗口测试使用独立入口替换文件选择与网络，覆盖真实渲染、IPC、SQLite、M4A 解析、登录失败、登录、上传、重传和退出。CI 不使用公网账号。真实联调按 [README](README.md) 单独进行。只用合成数据，禁止提交真实录音、账号凭据、证书或测试用户目录。
+
+**安装包仅在 `main` 更新时构建。** 新版打包任务只允许 `push` 到 `refs/heads/main`（包括合并 PR 后的推送），且须等待该提交的双平台检查通过。功能分支、`dev`、PR、手动检查、重跑和推送标签均不打包。检查中的 `npm run build` 只编译程序，不生成安装包。发版时按提交 SHA 复用已验收的安装包与校验和，不因打标签或创建 Release 再构建一次。详见[内测包下载与验收](docs/packaging.md)。
 
 阶段 3 的 [Electron 会话测试](tests/e2e/identity.spec.ts)复用同一临时配置重启多个进程，覆盖换服、恢复、远端撤销、离线和本机退出。开发机默认替换密钥提供方，避免请求个人钥匙串权限。托管 CI 使用 Electron 的系统后端和合成凭据。人工验证时只用独立测试配置和测试账号，不将凭据、数据库或截图中的私人信息附在 PR 中。
 
@@ -51,7 +72,7 @@
 
 ## 更新类型快照
 
-[HTTP 类型](src/contracts/api.generated.d.ts) 来自 [Core 0.9.0 联调契约](https://vps-hw.hangjuan.cn:20002/openapi.json)。2026-12-26 公开快照含 27 条路径、35 个操作（公共 2、`dev0-1` 临时兼容 12、`dev0-2` 21），原始 JSON 的 SHA-256 为 `d290bb79382cfde669c1ca1e0e7f4f48c8a3e59cd4db0d4b8a7021e3a577d09b`。生成类型不表示已部署某个应用。先检查 `/info` 和契约差异，再按需更新；构建与 CI 不在线拉取。生成工具依赖 TypeScript 5，通过独立 npm 执行缓存运行，不覆盖项目 TypeScript 6。
+[HTTP 类型](src/contracts/api.generated.d.ts) 来自 [Core 0.11.0 联调契约](https://vps-hw.hangjuan.cn:20002/openapi.json)。2026-12-27 公开快照含 28 条路径、37 个操作（公共 2、`dev0-1` 临时兼容 12、`dev0-2` 23），原始 JSON 的 SHA-256 为 `8fa8a1d28b4d749b8642f97839516bff968d6344464ccf477c796c8addf8f54e`。生成类型不表示已部署某个应用。先检查 `/info` 和契约差异，再按需更新；构建与 CI 不在线拉取。生成工具依赖 TypeScript 5，通过独立 npm 执行缓存运行，不覆盖项目 TypeScript 6。
 
 ```sh
 npm exec --yes --package=typescript@5.9.3 --package=openapi-typescript@7.13.0 -- openapi-typescript https://vps-hw.hangjuan.cn:20002/openapi.json -o src/contracts/api.generated.d.ts

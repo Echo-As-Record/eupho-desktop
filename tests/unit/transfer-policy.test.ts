@@ -175,13 +175,14 @@ it.each(['paused', 'blocked'] as const)(
   },
 )
 
-it.each(['offline', 'switched', 'logout', 'trust', 'policy', 'cancel'])(
-  '复核中断：%s 时整个批次终止且保留两份副本',
-  async (reason) => {
-    await addCopy()
-    await addCopy()
-    const { coordinator, state, detail, check, trash } = setup()
+it('复核中断：整个批次终止，原副本仍可供下次复核', async () => {
+  await addCopy()
+  await addCopy()
+  const copies = profile.store.list(account)
+  expect(copies).toHaveLength(2)
+  for (const reason of ['offline', 'switched', 'logout', 'trust', 'policy', 'cancel']) {
     profile.settings.setRetention(account, 7)
+    const { coordinator, state, detail, check, trash } = setup()
     check.mockImplementationOnce(async (_owner, item, signal) => {
       if (reason === 'offline') state.online = false
       if (reason === 'switched') state.active = { ...account, userId: 5 }
@@ -198,11 +199,12 @@ it.each(['offline', 'switched', 'logout', 'trust', 'policy', 'cancel'])(
       return item
     })
     await coordinator.tick(idle)
-    expect(detail).toHaveBeenCalledOnce()
-    expect(trash).not.toHaveBeenCalled()
-    expect(profile.store.list(account)).toHaveLength(2)
-  },
-)
+    expect(detail, reason).toHaveBeenCalledOnce()
+    expect(check, reason).toHaveBeenCalledOnce()
+    expect(trash, reason).not.toHaveBeenCalled()
+    expect(profile.store.list(account), reason).toEqual(copies)
+  }
+})
 
 it('远端校验期间出现单件 404 可跳过；认证失败则中止', async () => {
   await addCopy()

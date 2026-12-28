@@ -18,6 +18,8 @@ export type EditorProps = {
   canLeave: { current: () => boolean }
   close: () => void
   manage: () => void
+  configure?: () => void
+  configuring: boolean
 }
 
 type Loaded = Extract<AppResult, { slot: 'load' }>
@@ -114,7 +116,7 @@ function writeRequest(
 // One hook instance per application ticket and local calendar date. Nothing is
 // restored until the host has accepted a fresh read for that exact scope.
 export function useAppDocument(
-  { view, invoke, close, canLeave, offline }: EditorProps,
+  { view, invoke, close, canLeave, offline, configuring }: EditorProps,
   date: string,
 ) {
   const { ticket, page } = view
@@ -273,7 +275,7 @@ export function useAppDocument(
   }, [])
 
   useEffect(() => {
-    if (offline || saving || failures >= 5) return
+    if (offline || saving || configuring || failures >= 5) return
     const refresh = () => {
       if (!document.hidden && !writing.current && !manualRead.current) void load(!remote)
     }
@@ -283,7 +285,7 @@ export function useAppDocument(
       window.clearInterval(interval)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [remote, running, saving, failures, offline])
+  }, [remote, running, saving, failures, offline, configuring])
 
   function persist(next: AppSnapshot | null) {
     if (page.readonly) return Promise.resolve(false)

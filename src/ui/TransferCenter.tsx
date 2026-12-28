@@ -32,6 +32,8 @@ export function Progress({ done, total }: { done: number; total: number }) {
 
 function Job({ job, name, view }: { job: UploadJob; name: string; view: TransferView }) {
   const resume = job.state === 'paused' || job.state === 'blocked'
+  const label = resume ? '恢复' : '暂停'
+  const blockedByPolicy = resume && view.status?.policy.paused
   const command = (action: 'pause' | 'resume' | 'cancel') =>
     void view.control(
       () => window.ear.control(job.id, action),
@@ -56,17 +58,22 @@ function Job({ job, name, view }: { job: UploadJob; name: string; view: Transfer
       <div className="row-actions">
         <button
           className="link"
-          disabled={view.editing || (resume && view.status?.policy.paused)}
+          aria-label={label}
+          title={blockedByPolicy ? '请先恢复全部上传，再恢复此文件' : `${label}此文件的上传`}
+          disabled={view.editing || blockedByPolicy}
           onClick={() => command(resume ? 'resume' : 'pause')}
         >
-          {resume ? '恢复' : '暂停'}
+          <Icon name={resume ? 'play' : 'pause'} size={15} />
+          {label}
         </button>
         <button
           className="link danger"
           disabled={view.editing}
-          title="不会删除服务器已收到的文件"
+          aria-label="取消上传"
+          title="取消上传不会删除服务器已收到的文件"
           onClick={() => command('cancel')}
         >
+          <Icon name="close" size={15} />
           取消上传
         </button>
       </div>
@@ -83,17 +90,23 @@ export function PauseUploads({
 }) {
   const policy = view.status?.policy
   if (!policy) return null
+  const label = policy.paused ? '恢复全部上传' : '暂停全部上传'
+  const scope = '适用于本机所有账号的手动上传、自动上传和重试。'
+  const description = policy.paused ? `${scope}单独暂停的任务仍需逐个恢复。` : scope
   return (
     <button
       type="button"
       className="quiet"
+      aria-label={label}
+      aria-description={description}
+      title={description}
       disabled={view.editing || disabled}
       onClick={() =>
         void view.control(() => window.ear.setPolicy({ ...policy, paused: !policy.paused }))
       }
     >
       <Icon name={policy.paused ? 'play' : 'pause'} size={15} />
-      {policy.paused ? '恢复所有账号上传' : '暂停所有账号上传'}
+      {label}
     </button>
   )
 }
@@ -127,7 +140,7 @@ export function TransferCenter({
             <h2>上传进度 {jobs.length > 0 && <span className="count">{jobs.length}</span>}</h2>
             <PauseUploads view={view} />
           </div>
-          {policy.paused && <p>上传已暂停，自动上传的文件会排队等候。</p>}
+          {policy.paused && <p>本机所有账号已暂停上传，新任务仍会排队。</p>}
           {jobs.length ? (
             jobs.map((job) => (
               <Job key={job.id} job={job} name={names.get(job.id) ?? job.id} view={view} />
@@ -135,9 +148,15 @@ export function TransferCenter({
           ) : (
             <div className="upload-empty">
               <Empty title="当前没有上传任务" icon="upload" />
-              <button className="quiet" disabled={session.busy} onClick={browse}>
+              <button
+                className="quiet"
+                aria-label="打开资料库"
+                title="打开资料库，查看当前账号的文件"
+                disabled={session.busy}
+                onClick={browse}
+              >
                 <Icon name="library" />
-                查看账号文件
+                打开资料库
               </button>
             </div>
           )}
@@ -155,6 +174,7 @@ export function TransferCenter({
           <button
             className="link summary-row"
             aria-label="文件保留时间"
+            title="查看本机文件保留时间"
             aria-haspopup="dialog"
             disabled={session.busy || view.editing}
             onClick={() => openSettings('retention')}

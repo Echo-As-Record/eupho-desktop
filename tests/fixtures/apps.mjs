@@ -10,15 +10,65 @@ const uuid = (n) => `019b45d8-0010-7000-8000-${String(n).padStart(12, '0')}`
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const fingerprint = (value) => createHash('sha256').update(value).digest('hex')
 const grantsPath = '/users/me/module-grants'
-const daylistId = 'example.daylist.main'
-const statsId = 'example.record_count.main'
+const settingsPath = '/users/me/module-settings'
+const daylistId = 'example.samples.daylist'
+const statsId = 'example.samples.record_count'
+const rehearsalId = 'demo.setlist.main'
+const processorId = 'demo.speech.main'
 // Static JSON only. These are the unmodified source files, not installed applications:
-// https://github.com/Echo-As-Record/ear-package-template/blob/4792b378b34b91345f59f4a53883aea1242955e1/app/page.json
-// https://github.com/Echo-As-Record/ear-package-template/blob/ad744bed51c6eb115cebd7e776ef208f4a2f5363/stats/page.json (candidate)
+// https://github.com/Echo-As-Record/ear-package-template/blob/9ccaba5056e92d48428261c74e76233397280366/modules/daylist/page.json
+// https://github.com/Echo-As-Record/ear-package-template/blob/9ccaba5056e92d48428261c74e76233397280366/modules/record_count/page.json
 // The fingerprint here is a stable synthetic value, not the live Core's contract fingerprint.
-const processor = {
+const preferences = new Map([
+  // Same setting as modules/record_count/counts.py at the pinned template revision.
+  [statsId, { by_type: { type: 'boolean', title: '显示每种记录的条数', default: false } }],
+  [
+    processorId,
+    {
+      language: {
+        type: 'string',
+        title: '转写语言',
+        enum: ['自动识别', '中文', '英文'],
+        default: '自动识别',
+      },
+      punctuation: { type: 'boolean', title: '自动添加标点', default: true },
+      minimum_duration_ms: {
+        type: 'integer',
+        title: '最短语音时长（毫秒）',
+        minimum: 0,
+        maximum: 5000,
+        default: 200,
+      },
+    },
+  ],
+  // Separately exercise the remaining types on a synthetic app, not the official examples.
+  [
+    rehearsalId,
+    {
+      show_notes: { type: 'boolean', title: '显示排练提示', default: true },
+      count: { type: 'integer', title: '每组曲目数', minimum: 1, maximum: 12, default: 4 },
+      speed: { type: 'number', title: '练习速度', minimum: 0.5, maximum: 2, default: 1 },
+      heading: {
+        type: 'string',
+        title: '曲单名称',
+        description: '最多 8 个字',
+        minLength: 1,
+        maxLength: 8,
+        default: '排练',
+      },
+      order: {
+        type: 'string',
+        title: '排序方式',
+        enum: ['曲目顺序', '按曲名'],
+        default: '曲目顺序',
+      },
+    },
+  ],
+])
+const initialProcessor = {
   role: 'processor',
-  id: 'demo.speech.main',
+  id: processorId,
+  has_settings: true,
   name: '测试处理器',
   version: '0.2.0',
   inputs: [{ type: 'audio', unformatted: true, media_types: ['audio/mp4'] }],
@@ -55,15 +105,16 @@ function application(file, id, variant = 'default') {
     documents: new Map(),
     entry: {
       id,
-      name: page.title,
+      name: readOnly ? '每日记录统计' : page.title,
       description: {
         rehearsal: '整理排练顺序，为每首曲子添加提示。',
         report: '按天整理工作进展，回顾当天的记录。',
         daylist: '按日期写下几件事，调整顺序，在另一台设备继续编辑。',
-        stats: '按日期查看记录总数和类型分布。',
+        stats: '按记录开始时间（UTC）统计当天条数，可按类型列出。',
       }[file],
       role: 'app',
-      version: file === 'daylist' ? '0.1.0' : '0.2.0',
+      version: readOnly ? '0.1.0' : '0.2.0',
+      ...(preferences.has(id) && { has_settings: true }),
       app_revision: fingerprint(JSON.stringify(page)),
       policy_revision: fingerprint('online:' + id),
       enabled: false,
@@ -87,8 +138,10 @@ function application(file, id, variant = 'default') {
 }
 
 export function createAppsFixture() {
+  const processor = globalThis.structuredClone(initialProcessor)
+  let processorGrant = null
   const programs = [
-    application('rehearsal', 'demo.setlist.main'),
+    application('rehearsal', rehearsalId),
     application('report', 'ear.daily_report.main', 'desktop'),
     application('daylist', daylistId),
     application('stats', statsId),
@@ -98,8 +151,66 @@ export function createAppsFixture() {
   const driver = { events: [], choices: [], fault: '' }
   globalThis.appsProbe = driver
   const event = (name) => driver.events.push(name)
+  const settings = new Map(
+    [...preferences].map(([id, properties]) => [
+      id,
+      {
+        id,
+        settings_schema: { type: 'object', additionalProperties: false, properties },
+        settings: Object.fromEntries(
+          Object.entries(properties).map(([key, f]) => [key, f.default]),
+        ),
+        settings_revision: fingerprint('settings:' + id),
+      },
+    ]),
+  )
+
+  function configure(id, method, body) {
+    const current = settings.get(id)
+    if (!current) return problem(404, 'not-found')
+    event(`settings:${method}:${id}`)
+    if (method === 'GET') {
+      assert.equal(body, null)
+      return Response.json(current)
+    }
+    assert.equal(method, 'PUT')
+    assert.deepEqual(Object.keys(body).sort(), ['base_settings_revision', 'settings'])
+    const { properties } = current.settings_schema
+    assert.deepEqual(Object.keys(body.settings).sort(), Object.keys(properties).sort())
+    for (const [key, field] of Object.entries(properties)) {
+      const value = body.settings[key]
+      if (field.type === 'integer') assert(Number.isSafeInteger(value))
+      else assert.equal(typeof value, field.type)
+      if (field.enum) assert(field.enum.includes(value))
+      if (typeof value === 'number') assert(value >= field.minimum && value <= field.maximum)
+      if (typeof value === 'string' && !field.enum)
+        assert([...value].length >= field.minLength && [...value].length <= field.maxLength)
+    }
+    if (driver.fault === 'settings-conflict') {
+      driver.fault = ''
+      if (id === processorId) current.settings.minimum_duration_ms = 500
+      else {
+        current.settings.heading = '另一设备'
+        current.settings.count = 9
+      }
+      current.settings_revision = fingerprint('settings:' + next++)
+    }
+    if (body.base_settings_revision !== current.settings_revision) {
+      event('conflict:settings')
+      return problem(409, 'settings-conflict')
+    }
+    current.settings = body.settings
+    current.settings_revision = fingerprint('settings:' + next++)
+    if (driver.fault === 'settings-timeout') {
+      driver.fault = ''
+      event('timeout:settings')
+      throw new TypeError('synthetic response lost', { cause: { code: 'ETIMEDOUT' } })
+    }
+    return Response.json(current)
+  }
 
   function online(entry) {
+    if (entry.id === processorId) return driver.fault !== 'processor-offline'
     return !(entry.id === daylistId && driver.fault.startsWith('offline'))
   }
   function grant(entry) {
@@ -194,7 +305,9 @@ export function createAppsFixture() {
           date,
           items: [
             { id: 'total', text: '记录总数：3' },
-            { id: 'type-audio', text: '音频：3' },
+            ...(settings.get(statsId).settings.by_type
+              ? [{ id: 'type-audio', text: 'audio：3' }]
+              : []),
           ],
         },
       })
@@ -275,6 +388,12 @@ export function createAppsFixture() {
   return {
     confirm(options) {
       const choice = driver.choices.shift() ?? 0
+      if (options.detail.includes(processor.id)) {
+        assert.equal(options.defaultId, 0)
+        assert.equal(options.cancelId, 0)
+        event(`dialog:${choice}:${options.message}:${options.detail}`)
+        return choice
+      }
       const records = /全部记录/.test(`${options.message} ${options.detail}`)
       event(`confirm:${records ? 'records' : 'action'}:${choice}`)
       return choice
@@ -287,25 +406,73 @@ export function createAppsFixture() {
         event('catalog')
         const entries = programs.map((p) => p.entry).filter(online)
         if (driver.fault === 'disabled') for (const e of entries) e.enabled = false
-        return Response.json({ modules: [entries[0], processor, ...entries.slice(1)] })
+        if (driver.fault === 'processor-expand') {
+          driver.fault = ''
+          processor.inputs[0].media_types.push('audio/wav')
+          processor.policy_revision = fingerprint('expanded')
+          processor.input_confirmation_required = true
+        }
+        if (online(processor)) entries.splice(1, 0, processor)
+        return Response.json({ modules: entries })
       }
       if (path === grantsPath && method === 'GET') {
         event('grants')
-        return Response.json({
-          grants: programs
-            .map((p) => p.entry)
-            .filter((e) => e.enabled || e.granted_permissions.length)
-            .map(grant),
-        })
+        const grants = programs
+          .map((p) => p.entry)
+          .filter((e) => e.enabled || e.granted_permissions.length)
+          .map(grant)
+        if (processorGrant) grants.push(processorGrant)
+        return Response.json({ grants })
       }
       const body = init.body ? JSON.parse(init.body) : null
+      if (path === `${grantsPath}/${processor.id}`) {
+        event(`processor:${method}`)
+        if (method === 'DELETE') {
+          assert.equal(body, null)
+          assert.equal(url.searchParams.get('base_policy_revision'), processorGrant.policy_revision)
+          processorGrant = null
+          processor.granted_inputs = []
+          processor.input_confirmation_required = true
+          return new Response(null, { status: 204 })
+        }
+        assert.equal(method, 'PUT')
+        assert.deepEqual(body, {
+          base_policy_revision: processor.policy_revision,
+          confirm_inputs: true,
+        })
+        processor.policy_revision = fingerprint(`processor-${next++}`)
+        if (driver.fault === 'processor-conflict') {
+          driver.fault = ''
+          return problem(409, 'policy-conflict')
+        }
+        processor.granted_inputs = globalThis.structuredClone(processor.inputs)
+        processor.input_confirmation_required = false
+        processorGrant = {
+          id: processor.id,
+          role: processor.role,
+          granted_inputs: processor.granted_inputs,
+          policy_revision: fingerprint(`grant-${next++}`),
+        }
+        if (driver.fault === 'processor-timeout') {
+          driver.fault = ''
+          event('timeout:processor')
+          throw new TypeError('synthetic response lost', { cause: { code: 'ETIMEDOUT' } })
+        }
+        return Response.json(processor)
+      }
       const call = method === 'POST' && path === '/app-calls'
       const id = call
         ? body.app_id
-        : path.startsWith(grantsPath + '/')
-          ? path.slice(grantsPath.length + 1)
+        : path.startsWith(grantsPath + '/') || path.startsWith(settingsPath + '/')
+          ? path.split('/').at(-1)
           : path.split('/')[2]
       const app = programs.find((p) => p.entry.id === id)
+      if (path === `${settingsPath}/${id}` && (app || id === processorId)) {
+        if (!online(app?.entry ?? processor)) return problem(503, 'service-unavailable')
+        assert.equal(url.search, '')
+        if (method === 'PUT') assert.equal(init.headers.get('content-type'), 'application/json')
+        return configure(id, method, body)
+      }
       if (!app) return problem(404, 'not-found')
       const { entry, variant, page } = app
       const base = `/modules/${entry.id}`

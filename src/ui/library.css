@@ -166,7 +166,22 @@ button.lb-entry[aria-selected='true']:enabled:hover {
 button.lb-entry:focus-visible {
   outline-offset: -2px;
 }
-.lb-waiting {
+.lb-tools,
+.lb-state {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+}
+.lb-tools button.plain,
+.lb-actions button.plain {
+  padding: 7px;
+}
+.lb-actions button.plain[aria-expanded='true'] {
+  color: var(--green);
+  background: var(--selected);
+}
+.lb-state[data-warning='true'] {
   color: var(--amber);
 }
 .library article.lb-summary {

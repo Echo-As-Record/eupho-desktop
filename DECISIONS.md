@@ -1,8 +1,8 @@
-# EAR Desktop 架构决策
+# Eupho Desktop 架构决策
 
 ## D001
 
-**首版使用 Electron + React + TypeScript，业务规则独立于 Electron。** 2026-12-18 确定技术方向，尚未实现。适用于 macOS 和 Windows。关联 [Desktop #17](https://github.com/Echo-As-Record/EAR-Desktop/pull/17) 和 [服务端 #111](https://github.com/Echo-As-Record/Echo-As-Record/pull/111)。
+**首版使用 Electron + React + TypeScript，业务规则独立于 Electron。** 2026-12-18 确定技术方向，尚未实现。适用于 macOS 和 Windows。关联 [Desktop #17](https://github.com/eupho-project/eupho-desktop/pull/17) 和 [服务端 #111](https://github.com/eupho-project/eupho-server/pull/111)。
 
 ### 选择与代价
 
@@ -35,7 +35,7 @@ Tauri 的包体和常驻资源开销可能更低，但会增加 Rust 边界及�
 
 **采集器内部扩展，只有应用面向第三方。** 2026-12-18 确认 Desktop 方向，补充 [D001](#d001) 的扩展边界。原提案不直接沿用旧版第三方插件权限。
 
-**2026-12-21 修订：** [服务端修订](https://github.com/Echo-As-Record/Echo-As-Record/issues/114#issuecomment-7906376316)取消了[早期讨论](https://github.com/Echo-As-Record/Echo-As-Record/issues/114#issuecomment-7832818481)中允许外部程序直接提交已有记录的例外。[Desktop 已确认](https://github.com/Echo-As-Record/Echo-As-Record/issues/114#issuecomment-7914698312)：外部程序只能按授权提交原始数据。即使已有历史转写或睡眠报告，也先将文件及采集信息作为原始数据保存，再由处理器解析。已有 EAR 数据的备份恢复和跨实例迁移是管理操作，不是新记录的生产路径。
+**2026-12-21 修订：** [服务端修订](https://github.com/eupho-project/eupho-server/issues/114#issuecomment-7906376316)取消了[早期讨论](https://github.com/eupho-project/eupho-server/issues/114#issuecomment-7832818481)中允许外部程序直接提交已有记录的例外。[Desktop 已确认](https://github.com/eupho-project/eupho-server/issues/114#issuecomment-7914698312)：外部程序只能按授权提交原始数据。即使已有历史转写或睡眠报告，也先将文件及采集信息作为原始数据保存，再由处理器解析。已有 EAR 数据的备份恢复和跨实例迁移是管理操作，不是新记录的生产路径。
 
 ### 职责与命名建议
 
@@ -46,7 +46,7 @@ Tauri 的包体和常驻资源开销可能更低，但会增加 Rust 边界及�
 | 处理器 Processor | 平台内部扩展。除 Core 的基础记录外，只有 Processor 能经处理任务生成零至多条 Record。Desktop 不另建处理器平台。 |
 | 记录 Record | Core 为每份原始数据创建一条基础记录，并统一管理记录。正常创建的每条记录指向一份来源原始数据，仅供追溯，不触发自动重算或级联删除。 |
 | 应用 App | 官方和第三方应用都按授权分别访问原始数据、记录，不直接创建记录。应用业务数据由应用管理；界面承载见 [D010](#d010)。 |
-| 活动 Activity | 按[当前设计](https://github.com/Echo-As-Record/Echo-As-Record/issues/116#issuecomment-7906378041)，综合多条记录、可跨多份原始数据的活动由活动提取应用作为私有数据管理，可通过授权服务提供给其他应用，不是 Core 的另一类通用记录。 |
+| 活动 Activity | 按[当前设计](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-7906378041)，综合多条记录、可跨多份原始数据的活动由活动提取应用作为私有数据管理，可通过授权服务提供给其他应用，不是 Core 的另一类通用记录。 |
 
 例如一场会议跨三段录音，每段的转写记录分别追溯各自的原始数据；会议整体由活动提取应用关联，而不是让一个处理器跨段创建一条记录。以上是设计边界，不新增 `dev0-1` 字段。上传回执不证明转写或活动提取成功。EarLink 只负责传输，不是采集器。
 
@@ -70,7 +70,7 @@ Tauri 的包体和常驻资源开销可能更低，但会增加 Rust 边界及�
 
 **本机未归属空间与各账号空间隔离，采集任务开始时固定归属。** 2026-12-18。电脑可能先离线采集、再由不同账号登录，因此不采用全局资料列表，也不在任务结束时读取当时的登录用户决定归属。新登录不会认领未归属数据。退出隐藏账号资料、暂停任务，保留本地副本。
 
-这要求查询、缓存、异步任务与回执都核对空间，不能仅以原始数据 ID 查找。未归属空间不提供同一操作系统账户内的个人身份隔离。详见[本地空间与切换规则](ARCHITECTURE.md#本地空间与切换规则)。服务端衍生数据的隔离方案由 [EAR #114](https://github.com/Echo-As-Record/Echo-As-Record/issues/114#issuecomment-7830296986) 跟踪，不作为已完成的保证。
+这要求查询、缓存、异步任务与回执都核对空间，不能仅以原始数据 ID 查找。未归属空间不提供同一操作系统账户内的个人身份隔离。详见[本地空间与切换规则](ARCHITECTURE.md#本地空间与切换规则)。服务端衍生数据的隔离方案由 [EAR #114](https://github.com/eupho-project/eupho-server/issues/114#issuecomment-7830296986) 跟踪，不作为已完成的保证。
 
 ## D005
 
@@ -100,7 +100,7 @@ Tauri 的包体和常驻资源开销可能更低，但会增加 Rust 边界及�
 
 保留期限独立于上传授权：默认永久保留，用户可主动选择 7、30 或 90 天，从客户端首次确认对应服务器副本已持久化时算起。到期只触发安全复核，不直接删除。详见[上传策略](ARCHITECTURE.md#上传策略)和[副本清理](ARCHITECTURE.md#用户主动开启自动清理)。
 
-实施补记：关闭某采集器自动上传会暂停该来源未完成的自动任务，重新启用不自动补发，用户可逐个恢复。缺少首次确认时间的副本不进入到期候选。阶段 6.5 将清理资格收紧为明确受信的正式绑定，当前内测构建无此绑定。`normal` 不等于生产环境，正式端点和保留保障请[服务端 #115](https://github.com/Echo-As-Record/Echo-As-Record/issues/115)确认。将来受信目标清理前仍须完整下载核对摘要。
+实施补记：关闭某采集器自动上传会暂停该来源未完成的自动任务，重新启用不自动补发，用户可逐个恢复。缺少首次确认时间的副本不进入到期候选。阶段 6.5 将清理资格收紧为明确受信的正式绑定，当前内测构建无此绑定。`normal` 不等于生产环境，正式端点和保留保障请[服务端 #115](https://github.com/eupho-project/eupho-server/issues/115)确认。将来受信目标清理前仍须完整下载核对摘要。
 
 ## D008
 
@@ -116,18 +116,28 @@ Tauri 的包体和常驻资源开销可能更低，但会增加 Rust 边界及�
 
 只使用 HTTPS 无法覆盖未来的设备直连场景；强制所有请求依赖 EarLink 会阻塞现有 HTTPS 服务和本地开发。当前实现仅启用 HTTPS，EarLink 预留适配边界，不提供无效连接选项，也不自动切换通道。接入前须与服务端核对可信目标与通道绑定、流式文件、超时取消、响应状态及内容完整性，复验身份隔离和同 ID 重传。不因更换路径迁移令牌、账号或待传任务。
 
-跟踪：[服务端已认可 D009](https://github.com/Echo-As-Record/Echo-As-Record/issues/114#issuecomment-7843484573)，建议未来按同一套业务能力适配 EarLink，不作为 HTTPS 直连的前置条件。详见[传输接口](src/infrastructure/http/transport.ts)和[合成传输测试](tests/unit/transport.test.ts)。
+跟踪：[服务端已认可 D009](https://github.com/eupho-project/eupho-server/issues/114#issuecomment-7843484573)，建议未来按同一套业务能力适配 EarLink，不作为 HTTPS 直连的前置条件。详见[传输接口](src/infrastructure/http/transport.ts)和[合成传输测试](tests/unit/transport.test.ts)。
 
 ## D010
 
-**Ear App 首期采用声明式界面，由客户端渲染；保留按平台适配的空间。** 2026-12-21 确认方向，尚未实现。依据 [Phone 建议](https://github.com/Echo-As-Record/Echo-As-Record/issues/116#issuecomment-7902625438)、[Desktop 建议](https://github.com/Echo-As-Record/Echo-As-Record/issues/116#issuecomment-7905113526)与[服务端回应](https://github.com/Echo-As-Record/Echo-As-Record/issues/116#issuecomment-7906378041)。这是 #116 的方案 C，保留 D 的扩展空间，与 [D009](#d009) 的传输选型相互独立。
+**Ear App 首期采用声明式界面，由客户端渲染；保留按平台适配的空间。** 2026-12-21 确认方向，尚未实现。依据 [Phone 建议](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-7902625438)、[Desktop 建议](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-7905113526)与[服务端回应](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-7906378041)。这是 #116 的方案 C，保留 D 的扩展空间，与 [D009](#d009) 的传输选型相互独立。
 
 **选择与代价。** 服务端应用提供结构化界面描述和业务动作；Desktop 用内置 React 组件，Phone 用 Flutter 组件。简单应用不必分别交付两套可执行前端，宿主能统一主题、导航和权限。代价是维护组件能力和契约版本，复杂交互可能需要客户端升级。首期不执行应用动态下发的任意代码，不要求独立 Web 端；平台专用布局不能绕过宿主授权。基础浏览可由客户端或默认安装的官方应用提供，暂不限定归属。
 
 **职责。** 客户端负责连接、登录、应用入口、全局导航和本机能力；应用负责业务逻辑、私有数据与内部交互。应用不取得完整登录令牌、任意 IPC 或直接采集权限。原始数据、记录、模型调用、设备能力分别授权。Desktop 的适配要求是按实例、用户和应用安装实例隔离缓存，切换身份、撤权或卸载时停用旧视图；必要组件不兼容时明确提示。
 
-**首个验证场景。** [Preview 0.2](https://github.com/Echo-As-Record/Echo-As-Record/pull/119) 已提供个人日报和排练曲单的合成样例。[独立实验](experiments/preview-02/README.md)已在 macOS 用同一套代码验证读取、编辑、排序和保存，不按应用 ID、服务或字段名写分支；旧修订保存报告冲突且保留草稿。首期按需查询和主动刷新即可。D3/D4 仍是评审稿，应用启用不等于数据授权；不将模拟服务接入 `dev0-1`，正式设置不显示未实现的应用权限。
+**首个验证场景。** [Preview 0.2](https://github.com/eupho-project/eupho-server/pull/119) 已提供个人日报和排练曲单的合成样例。[独立实验](experiments/preview-02/README.md)已在 macOS 用同一套代码验证读取、编辑、排序和保存，不按应用 ID、服务或字段名写分支；旧修订保存报告冲突且保留草稿。首期按需查询和主动刷新即可。D3/D4 仍是评审稿，应用启用不等于数据授权；不将模拟服务接入 `dev0-1`，正式设置不显示未实现的应用权限。
 
 **2026-12-25 实施进展。** 按会后明确的桌面端方向，优先打磨日常交互和[声明式应用宿主](ARCHITECTURE.md#声明式应用宿主)。取消独立服务器记录管理及其专用桥接，不将服务端每个 API 都变成导航页面。主程序使用当前账号的真实应用目录，应用添加、查看和撤回授权放在应用页。实现及合成窗口验证不等于具体应用已在线部署或跨端联调完成。
 
-**2026-12-26 协议迁移。** 依据[新版应用身份与授权](https://github.com/Echo-As-Record/Echo-As-Record/issues/116#issuecomment-8063993247)，应用隔离从安装 UUID 改为同一实例、账号内的 Module ID；应用契约指纹用于兼容性校验而非授权。旧稿不自动迁移。`dev0-2` 下随手清单已通过桌面单端线上读写；只读列表是独立的声明能力，仅完成候选样例验证。两端真机互读另验。
+**2026-12-26 协议迁移。** 依据[新版应用身份与授权](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-8063993247)，应用隔离从安装 UUID 改为同一实例、账号内的 Module ID；应用契约指纹用于兼容性校验而非授权。旧稿不自动迁移。`dev0-2` 下随手清单已通过桌面单端线上读写；只读列表是独立的声明能力，仅完成候选样例验证。两端真机互读另验。
+
+**2026-12-27 实施进展。** 按 Core 0.11.0 的[个人设置契约](https://github.com/eupho-project/eupho-server/blob/e6d5c953f84d68f9ac3b7cc023b9e11ca088ce9b/API-Standard.md#模块个人设置)增加受限声明式设置。设置、启用与权限三个操作互不替代。Euphonium（简称 Eupho）为新产品名称；更名不改变历史数据归属、身份及 API 标识。
+
+## D011
+
+**2026-12-28 修订：首版应用和处理器个人设置统一由客户端渲染。** 经确认采用 [Server #161 的设置方案](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8124453014)。沿用 [D010](#d010) 的声明式表单和 Core 个人设置接口，不提供独立的 Web 设置入口、资源包或 Bridge。设置、应用启用和[处理器授权](ARCHITECTURE.md#处理器授权方案)相互独立。
+
+**后续方向。** WebView 只用于评估应用业务页。资源交付、隔离存储、宿主通信和版本兼容待验证；目前保留 `dev0-2` 声明式业务页，不加载外部代码，也不向页面交付用户令牌、通用 IPC 或系统权限。
+
+**历史决定（已被上述修订替代）。** 2026-12-27 会议决定将应用个人设置改由 WebView 展示，未实施。处理器共用隔离设置容器当时只是桌面端建议。

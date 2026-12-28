@@ -130,29 +130,33 @@ it('未完成内容、空行和未决写请求经重建仍可恢复，明文和�
   expect(readdirSync(root)).toEqual(['app-drafts-v2'])
 })
 
-it.each([
-  { origin: 'https://another.invalid' },
-  { instanceId: uuid(15) },
-  { userId: 43 },
-  { moduleId: 'demo.daylist.main' },
-  { moduleId: 'example.other.main' },
-  { moduleId: 'example.daylist.another' },
-  { pageId: 'another_page' },
-  { date: '2026-12-26' },
-])('稳定身份按来源、实例、账号、完整模块名、页面、日期隔离，移动密文不可复用 #%#', (change) => {
-  const { store } = fixture(),
-    other = { ...scope, ...change }
+it('同一资料目录按来源、实例、账号、完整模块名、页面、日期隔离，移动密文不可复用', () => {
+  const { store } = fixture()
   store.write(scope, snapshot)
-  const first = paths()[0]!
-  expect(store.read(other)).toBeNull()
-  store.write(other, snapshot)
-  const second = paths().find((path) => path !== first)!
-  const moved = readFileSync(first)
-  writeFileSync(second, moved)
-  expect(() => store.read(other)).toThrow(AppDraftError)
-  expect(() => store.write(other, snapshot)).toThrow(AppDraftError)
-  expect(() => store.remove(other)).toThrow(AppDraftError)
-  expect(readFileSync(second)).toEqual(moved)
+  const moved = readFileSync(paths()[0]!)
+  for (const change of [
+    { origin: 'https://another.invalid' },
+    { instanceId: uuid(15) },
+    { userId: 43 },
+    { moduleId: 'demo.daylist.main' },
+    { moduleId: 'example.other.main' },
+    { moduleId: 'example.daylist.another' },
+    { pageId: 'another_page' },
+    { date: '2026-12-26' },
+  ]) {
+    const other = { ...scope, ...change }
+    const label = JSON.stringify(change)
+    const before = new Set(paths())
+    expect(store.read(other), label).toBeNull()
+    store.write(other, snapshot)
+    const added = paths().filter((path) => !before.has(path))
+    expect(added, label).toHaveLength(1)
+    writeFileSync(added[0]!, moved)
+    expect(() => store.read(other), label).toThrow(AppDraftError)
+    expect(() => store.write(other, snapshot), label).toThrow(AppDraftError)
+    expect(() => store.remove(other), label).toThrow(AppDraftError)
+    expect(readFileSync(added[0]!), label).toEqual(moved)
+  }
   expect(store.read(scope)).toEqual(snapshot)
 })
 

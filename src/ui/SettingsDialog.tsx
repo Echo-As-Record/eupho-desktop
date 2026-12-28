@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CollectorSettings, Item, Policy } from '../contracts/desktop'
+import type { OnlineProcessor } from '../contracts/processors'
 import { Icon } from './Icon'
 import { Message } from './Connection'
+import { ProcessorSettings } from './ProcessorSettings'
 import { bytes, PauseUploads } from './TransferCenter'
 import type { Session } from './useSession'
 import type { TransferView } from './useTransfers'
 import './settings.css'
 
+declare const __DESKTOP_VERSION__: string
+
 const groups = [
   { id: 'account', label: '账号', icon: 'person' },
+  { id: 'appearance', label: '外观', icon: 'appearance' },
   { id: 'capture', label: '录音与导入', icon: 'mic' },
   { id: 'retention', label: '文件保留时间', icon: 'storage' },
   { id: 'receiver', label: '自动上传', icon: 'upload' },
+  { id: 'processors', label: '自动处理', icon: 'settings' },
   { id: 'device', label: '空间与权限', icon: 'local' },
 ] as const
 export type SettingsGroup = (typeof groups)[number]['id']
@@ -22,6 +28,41 @@ type Props = {
   close: () => void
   login: () => void
   openServer: () => void
+  configureProcessor: (processor: OnlineProcessor) => void
+}
+
+const themes = [
+  ['system', '跟随系统'],
+  ['light', '浅色'],
+  ['dark', '深色'],
+] as const
+
+function Appearance({ session, busy }: { session: Session; busy: boolean }) {
+  const { snapshot, run, sync } = session
+  return (
+    <div className="theme-options" role="radiogroup" aria-label="主题">
+      {themes.map(([value, label]) => (
+        <label key={value}>
+          <span className="theme-preview" data-theme={value} aria-hidden="true" />
+          <input
+            type="radio"
+            name="theme"
+            value={value}
+            checked={snapshot.theme === value}
+            disabled={busy && session.pending !== 'setTheme'}
+            onChange={() =>
+              void run(
+                'setTheme',
+                () => window.ear.setTheme(value),
+                (theme) => sync({ ...snapshot, theme }),
+              )
+            }
+          />
+          {label}
+        </label>
+      ))}
+    </div>
+  )
 }
 
 function Usage({ title, items }: { title: string; items: Item[] }) {
@@ -65,11 +106,7 @@ function Account({
             {user ? (snapshot.remembered ? '已记住登录' : '仅本次登录') : '仅使用本机文件'}
           </small>
         </div>
-        {user ? (
-          <button className="quiet" disabled={busy} onClick={() => refresh()}>
-            重新验证
-          </button>
-        ) : (
+        {!user && (
           <button disabled={busy} onClick={login}>
             前往登录
           </button>
@@ -86,6 +123,11 @@ function Account({
           <b>当前服务器 · {offline ? '离线' : info ? '已连接' : '未连接'}</b>
           <code>{origin}</code>
         </div>
+        {user && offline && (
+          <button className="quiet" disabled={busy} onClick={() => refresh()}>
+            {session.pending === 'refresh' ? '连接中…' : '重新连接'}
+          </button>
+        )}
         <button
           className="quiet"
           disabled={busy}
@@ -93,6 +135,10 @@ function Account({
         >
           更换服务器
         </button>
+      </div>
+      <div className="setting-row">
+        <span>客户端版本</span>
+        <code>{__DESKTOP_VERSION__}</code>
       </div>
       {switching ? (
         <div className="switch-warning">
@@ -119,7 +165,15 @@ function Account({
   )
 }
 
-export function SettingsDialog({ initial, session, view, close, login, openServer }: Props) {
+export function SettingsDialog({
+  initial,
+  session,
+  view,
+  close,
+  login,
+  openServer,
+  configureProcessor,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [group, setGroup] = useState(initial)
   const [discard, setDiscard] = useState<SettingsGroup | 'close' | null>(null)
@@ -246,6 +300,21 @@ export function SettingsDialog({ initial, session, view, close, login, openServe
         ) : (
           <>
             <Message session={session} />
+            {group === 'appearance' && <Appearance session={session} busy={busy} />}
+            {group === 'processors' &&
+              (!user ? (
+                <p>登录后可管理处理器授权。</p>
+              ) : snapshot.offline ? (
+                <p>重新连接后可查看和更改授权。</p>
+              ) : !snapshot.info?.api_versions.includes('dev0-2') ? (
+                <p>当前服务器不支持处理器授权。</p>
+              ) : (
+                <ProcessorSettings
+                  key={JSON.stringify([snapshot.origin, snapshot.info.instance_id, user.id])}
+                  session={session}
+                  configure={configureProcessor}
+                />
+              ))}
             {group === 'account' && (
               <Account session={session} login={login} openServer={openServer} close={close} />
             )}

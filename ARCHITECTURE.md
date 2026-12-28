@@ -1,12 +1,14 @@
-# EAR Desktop 核心模块与本地隔离
+# Eupho Desktop 核心模块与本地隔离
 
-依据 [D001–D010](DECISIONS.md)。模块是职责边界，不要求分别启动进程或单独发布。已实现单账号、本机和账号空间、双采集器、传输队列和[原件往返](README.md#首版交付条件打通原始数据链路)。
+依据 [D001–D011](DECISIONS.md)。模块是职责边界，不要求分别启动进程或单独发布。已实现单账号、本机和账号空间、双采集器、传输队列和[原件往返](README.md#首版交付条件打通原始数据链路)。
 
 ## 当前工程边界
 
 `src/shell/main` 加载本地 React 页面，拒绝新窗口和页面发起的导航。仅在用户确认的麦克风任务中允许当前本地窗口主帧申请纯音频输入，拒绝视频和其他权限。沙箱 preload 仅暴露[限定操作](src/shell/preload/index.ts)。资料操作只能选择 `local` 或 `account`；账号由主进程取当前会话。主进程检查窗口、主帧、本地页面 URL 和参数，操作串行，录音停止可等待在途写入。路径由系统对话框和存储层确定。密码只用于当次注册或登录，不保存。令牌不通过 IPC 返回。
 
 [D009](DECISIONS.md#d009) 将业务 `EarApi` 与[请求传输接口](src/infrastructure/http/transport.ts)分离。传输端绑定通道、地址、实例和协议版本。匿名发现只读 `/info`。每次派发前后检查目标，拒绝重定向和静默回退。当前实际请求只有 HTTPS；EarLink 测试替身不是可用的设备通道。该接口不同于负责账号上传、校验和重试的 Transfer 业务模块。
+
+Eupho Desktop 更名保留 [原有内部配置根目录](src/shell/main/environment.ts)和单实例锁。启动时先固定 `userData`、`sessionData` 与旧安全存储标识，再使用新的显示名。`window.ear`、`ear:` 和服务契约名称是现有接口，不是 UI 品牌。独立实验保留历史名称。
 
 ### 单账号及可信目标
 
@@ -23,7 +25,7 @@
 
 ### 运行模式与环境
 
-[构建配置](src/shell/main/environment.ts)将联调目标与用途未确认的自定义目标分开，二者均不可自动清理。正式构建须显式配置受信 HTTPS 来源及实例 ID，使用与开发版不同的资料目录，不继承测试快照、任务或授权。当前未配置正式端点，`normal`、用户输入和环境变量均不能授予生产资格。跨端安排见[服务端 #115](https://github.com/Echo-As-Record/Echo-As-Record/issues/115)。
+[构建配置](src/shell/main/environment.ts)将联调目标与用途未确认的自定义目标分开，二者均不可自动清理。正式构建须显式配置受信 HTTPS 来源及实例 ID，使用与开发版不同的资料目录，不继承测试快照、任务或授权。当前未配置正式端点，`normal`、用户输入和环境变量均不能授予生产资格。跨端安排见[服务端 #115](https://github.com/eupho-project/eupho-server/issues/115)。
 
 复核账号遇到 408、429 或 5xx 时锁定资料。已记住的登录仅保留加密快照，并持久化“必须在线重验”标记；重启后断网也不解除锁定。通过原实例和用户复核才解锁；退出、失效、身份错配仍清除快照。这个规则与收到 PUT 回执途中断流的有限重试分别处理。
 
@@ -36,6 +38,7 @@
 | Raw Data 原始数据 | 不可变的 14 个字段、原件、本地副本索引及展示名 | 按空间保存、查询、校验和读取。区分首次创建与保留身份的接收。数据本身没有全局“已上传”标志。 |
 | Transfer 传输管理 | 上传授权、目标、队列、进度、重试和回执 | 按任务读取指定副本，通过 Identity 核对目标，负责上传与下载。设备签收不等于服务端持久化。 |
 | Apps 声明式宿主 | 当前账号、模块 ID、契约指纹、短期页面票据、文档基线 | 经身份模块调用已登记服务，向渲染器返回白名单投影，不提供任意请求或文件接口。 |
+| Processors 自动处理 | 在线声明、当前生效范围、本人授权上限和个人设置 | 仅依赖契约与 Identity。主进程分别核对设置与授权，不访问上传队列或本机原件。 |
 
 Electron 宿主组装模块并校验 IPC；React 展示状态并发出操作意图。业务模块通过公开能力接口协作，文件系统、SQLite、HTTP、系统凭据和原生采集由适配器实现。Capture 和 Transfer 都可使用 Raw Data，但 Raw Data 不调用 Transfer，保存成功本身不触发上传授权。
 
@@ -43,23 +46,40 @@ Electron 宿主组装模块并校验 IPC；React 展示状态并发出操作意�
 
 按 [D002](DECISIONS.md#d002)，外部文件及采集信息先作为原始数据；Core 生成基础记录，处理器经任务生成其他记录。跨多份原始数据的活动由相应应用管理。Desktop 不把上传回执、处理状态、记录和活动合为一种状态。
 
-按 [D010](DECISIONS.md#d010)，主程序只接收数据和静态页面描述。`appsList` / `appGrants` / `appOpen` / `appChange` / `appRemove` / `appCall` / `appDraft` / `appClose` 是应用专属桥接；本机草稿和关闭可在请求期间操作，应用调用独立串行，切换视图后旧票据失效。上传队列不承担应用写入。
+按 [D010](DECISIONS.md#d010)，主程序只接收数据和静态页面描述。`appsList` / `appGrants` / `appSettings` / `saveAppSettings` / `appOpen` / `appChange` / `appRemove` / `appCall` / `appDraft` / `appClose` 是应用专属桥接；本机草稿和关闭可在请求期间操作，应用调用独立串行，切换视图后旧票据失效。上传队列不承担应用写入。
 
 - [HTTP 适配器](src/infrastructure/http/apps.ts)从 `/modules` 重读在线模块，按三段式 ID 和 64 位小写十六进制 `app_revision` 选择资源和调用；不再传安装 UUID。优先 `desktop`，仅在未声明时选 `default`。校验[页面](src/modules/apps/descriptor.ts)与[收发内容](src/modules/apps/binding.ts)，不加载远程脚本、HTML、深链或图片。Markdown 经白名单映射，未知条目字段只读。`readonly_list` 只接受 `index/load`，不构造文档身份、编辑动作或草稿。
 - [应用会话](src/modules/apps/index.ts)按在线策略修订 `PUT /users/me/module-grants/{module_id}`，完整替换策略。首次添加从空权限开始；只有用户发起写操作或明确请求读取授权，并收到匹配的 `403 permission-denied` 和 `permission_request` 时，才重读目录、比对方法和缺失范围、原生确认，授权后不重放。读取 `granted_scopes` 的完整定义，写入只提交批准的范围 ID。同 ID 不同目标、用途或类别不能继承。
 - 模块失联不等于撤权。`GET /users/me/module-grants` 的本人修订只用于确认后 `DELETE …/{module_id}?base_policy_revision=…`，不能替换在线策略修订；移除不删除服务端文档。冲突重读，不能静默覆盖。
-- [编辑器](src/ui/apps/useAppDocument.ts)提交前持久化快照。`revision-conflict` 保留草稿，`POST /app-calls` 的 `policy-conflict` 表示结果未知，重读后由用户核对，不能换号重发。`202` 仅是受理，前台轮询，连续失败暂停。
+- [编辑器](src/ui/apps/useAppDocument.ts)提交前持久化快照。`revision-conflict` 保留草稿，旧网关 `POST /app-calls` 的 `policy-conflict` 表示结果未知，重读后由用户核对，不能换号重发。`202` 仅是受理，前台轮询，连续失败暂停。
 - [应用草稿](src/infrastructure/app-drafts/index.ts)按来源、实例、账号、模块、页面和日期在 `app-drafts-v2` 定位，另将契约指纹绑定到密文认证。读、覆盖和删除前均复核已有密文；系统安全存储保护随机密钥，不降级为明文。身份不明、指纹不符或损坏时锁定并保留。重读后检查文档 ID 与业务修订。旧 `app-drafts-v1` 不枚举、不接管、不清理。注销或移除不删除草稿，旧稿导出另议。
+
+### 应用与处理器个人设置
+
+按 [D011](DECISIONS.md#d011)，在线目录明确 `has_settings: true` 时，客户端根据 `settings_schema` 展示同一套表单。应用未添加、处理器未授权也能先配置。没有 Web 设置包或页面桥接。
+
+[个人设置](https://github.com/eupho-project/eupho-server/blob/e6d5c953f84d68f9ac3b7cc023b9e11ca088ce9b/API-Standard.md#模块个人设置)只读写当前用户的 `/users/me/module-settings/{module_id}`。主进程复核实例、身份、在线角色和模块 ID。应用接口核对 `app_revision`，处理器接口 `processorSettings` / `saveProcessorSettings` 核对 `version`。二者都不能用模块版本、策略或文档修订代替 `settings_revision`。
+
+[声明校验](src/contracts/module-settings.ts)只接受 1–32 个平面字段，标题和说明按纯文本显示。声明最多 16 KiB，完整设置值最多 8 KiB，请求最多 16 KiB。保存前重读当前设置，拒绝不匹配的原修订；只发送完整有效值和原设置修订。成功还要核对模块、声明、值与新修订。冲突、超时或回执不确定时，[设置窗口](src/ui/ModuleSettings.tsx)保留输入并重读供对照，不自动重放写入；声明改变则锁定。设置不进入诊断、URL、文档草稿或本机持久缓存，保存不触发授权、重算或业务重放。
 
 [独立实验模块](experiments/preview-02/README.md)只验证 `dated_list`。它不在 `src` 下，不复用正式登录、资料库、IPC 或传输队列。模拟 HTTP、临时草稿和测试控制不构成正式安全能力；正式网络层仍只接受既有 HTTPS 目标。
 
-按[服务端澄清](https://github.com/Echo-As-Record/Echo-As-Record/issues/116#issuecomment-7921644453)和[新版术语提案 #117](https://github.com/Echo-As-Record/Echo-As-Record/pull/117)，记录可由获授权用户修改、删除。显式重新处理产生新批次并保留旧结果，失败重试不重复提交。按更新时间查询不能保证发现删除；按时间范围刷新时拿齐全部分页再替换缓存，跨日活动去重，失败或撤权不等于空集合。撤权后停止展示旧内容。
+按[服务端澄清](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-7921644453)和[新版术语提案 #117](https://github.com/eupho-project/eupho-server/pull/117)，记录可由获授权用户修改、删除。显式重新处理产生新批次并保留旧结果，失败重试不重复提交。按更新时间查询不能保证发现删除；按时间范围刷新时拿齐全部分页再替换缓存，跨日活动去重，失败或撤权不等于空集合。撤权后停止展示旧内容。
+
+### 处理器授权方案
+
+[设置 → 自动处理](src/ui/ProcessorSettings.tsx)通过[授权宿主](src/modules/processors/index.ts)合并[在线目录与我的授权](https://github.com/eupho-project/eupho-server/blob/abe60cc1fad7d1c91c96e212fc49dddd3ba83edc/API-Standard.md#目录与授权)的 `processor` 项，按实例、账号、完整模块 ID 隔离。[声明校验](src/infrastructure/http/processors.ts)区分在线 `granted_inputs`（当前有效范围）、个人授权的 `granted_inputs`（已批准上限）与 `inputs`（完整请求范围）。不从目录缺项推断撤权。
+
+- `processors` 只读；`changeProcessor` 只接收 ID、修订和操作。首次授权或扩大范围由宿主重读在线声明，展示完整输入条件、输出、模块身份及版本，原生确认后按在线修订提交 `confirm_inputs: true`。遇到未知输入条件或确认正文超过 1800 个 UTF-16 码元或 22 行，不批准。不自动开启上传，不补处理历史文件。
+- 撤销独立重读本人授权，按该修订发出无请求体的 `DELETE`。处理器离线或声明无法解析时，只要 Core 可达且能核对本人授权身份与修订，仍可撤销。已领取任务仍可完成。客户端断网不排队写入。超时或冲突先重读，不自动重发。
+
+按 [Server #114](https://github.com/eupho-project/eupho-server/issues/114#issuecomment-8123369801)，每个处理器一个账号级开关，同实例同账号的所有设备共用。开即授权，关即撤销，不设暂停。部分授权保持开启，仅交集生效，用户点「查看新范围」后另行确认。撤销不清除个人设置、原件、已有记录或任务历史。应用只能选择自己是否使用相应记录，不能修改处理器授权或配置。
 
 ## 新增采集器
 
 平台在主进程静态组装[文件导入](src/collectors/file-import/index.ts)和[麦克风](src/collectors/microphone/index.ts)。[宿主](src/modules/capture/index.ts)管理启用状态、开始时的空间、任务身份和交付。[采集中心](src/ui/CaptureCenter.tsx)按清单显示单次导入与持续录音两种面板。新来源要声明标识、运行模式、权限和产物，注册独立界面和受限采集能力，不能取得数据库、令牌或任意路径的写入权限。
 
-两者通过同一 [AudioArtifact](src/contracts/capture.ts) → `LocalStore.submit` 提交；文件导入核对已选文件指纹，录音校验 WAV 头和帧数。`type=audio`、`source_type=microphone`、`source_id=null`（不猜测具体硬件）、`media_type=audio/wav`、`format=null`。任务与段号只进入本地索引，麦克风文件名用原始数据 ID，不附加公共字段。手机自产的原始数据保留 `phone`，不能通过重新导入替代原身份。见[手机提案核对](https://github.com/Echo-As-Record/EarRecorder/pull/27#issuecomment-7837383195)。
+两者通过同一 [AudioArtifact](src/contracts/capture.ts) → `LocalStore.submit` 提交；文件导入核对已选文件指纹，录音校验 WAV 头和帧数。`type=audio`、`source_type=microphone`、`source_id=null`（不猜测具体硬件）、`media_type=audio/wav`、`format=null`。任务与段号只进入本地索引，麦克风文件名用原始数据 ID，不附加公共字段。手机自产的原始数据保留 `phone`，不能通过重新导入替代原身份。见[手机提案核对](https://github.com/eupho-project/EarRecorder/pull/27#issuecomment-7837383195)。
 
 录音时按任务 ID 接收有界 PCM 块。[AudioWorklet](src/ui/pcm.worklet.ts) 用音频图帧序和一次性时钟锚点标定采样时间，不以主进程收到数据的时刻推算起点。每块 100 毫秒，最多 20 块未确认，严重积压仍会停止。[流式写 WAV](src/infrastructure/audio/recorder.ts)按帧数封段，最多两个待封段和一个当前段，后台串行建档，明显缺口另起一段。关窗和退出先请求渲染端停轨排空；等待 5 秒超时或崩溃则尝试封存已收到的数据并提示检查。异常退出仍无法保证末段完整。
 
@@ -108,6 +128,10 @@ Electron 宿主组装模块并校验 IPC；React 展示状态并发出操作意�
 
 主动删除使用默认取消的原生确认框。仅对校验过的受管文件调用系统回收站，不向远端发送删除。已移动则撤销本地副本索引、展示名和待传意图；有回执时保留原始字段和回执。重启只核对原路径，不重放回收操作。真实系统回收站和断电恢复仍需平台演练。
 
+资料库的[合并规则](src/ui/libraryEntries.ts)只作用于展示。进入当前账号资料库时，通过只读 `remoteList` 并发取一页，主进程仍在请求前后复核会话，界面切换后丢弃过期响应。按原始 ID 和采集字段匹配，时间允许末尾零补齐；同 ID 不同内容分行标记，不按名称合并。云端目录不写入本地资料索引，不替代上传回执或清理证明。访客和未关联文件视图不发起该查询。
+
+采集归属与资料库当前查看的位置分离。工作台按登录身份确定新录音和导入的归属；从未关联文件切到采集也不沿用访客空间。主进程继续绑定选择文件或开始录音时的原始归属。登录、搜索和打开未关联文件本身均不转移归属，也不触发上传。
+
 ## 上传策略
 
 工作台的[统一设置](src/ui/SettingsDialog.tsx)只保留当前分组的编辑草稿。「录音与导入」复用主进程的 `configureCollectors`；「文件保留时间」「自动上传」和「上传管理」共用工作台的 `useTransfers` 状态及 `setPolicy`。资料库从同一份账号传输状态显示排队、暂停或重试，不根据本机保存推断上传成功。全局暂停独立于来源授权；访客无法读写账号策略。设置不增加新 IPC、凭据或数据库表。
@@ -151,7 +175,7 @@ Identity 只允许已认证、未退出、未收到失效通知且能确认仍�
 2. 未登录导入，依次登录 A、B；文件不自动归属或上传。明确授权给 A 后切换 B，任务不得改投。
 3. 录音中禁止切换账号。A 完成分段并重启后切到 B，B 无法从列表、原始数据 ID、最近记录或导出入口取得 A 的副本；A 重新登录后能核对原件。
 4. 同实例不同用户、不同实例相同用户 ID 分别保存同 ID 不同内容；查询、下载、删除和回执均不影响另一空间。
-5. 模拟 A → B → A 切换与迟到回执，确认旧响应无效，原任务可按幂等规则恢复。服务端处理任务和衍生结果的验证另见 [EAR #114](https://github.com/Echo-As-Record/Echo-As-Record/issues/114#issuecomment-7830296986)。
+5. 模拟 A → B → A 切换与迟到回执，确认旧响应无效，原任务可按幂等规则恢复。服务端处理任务和衍生结果的验证另见 [EAR #114](https://github.com/eupho-project/eupho-server/issues/114#issuecomment-7830296986)。
 
 6. 确认归属前取消、切换目标或制造同 ID 冲突，未归属资料保持不变。确认成功后模拟上传失败并重启，资料只在原账号空间可见，原件及采集字段不变。
 7. 使用可控时钟验证断网后有效会话可读、到期即锁定、主动退出不可离线恢复；重连时模拟会话撤销，不恢复旧任务。

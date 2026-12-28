@@ -1,0 +1,29 @@
+# Eupho Desktop 内测包
+
+`0.2.0-beta.1` 是内测候选，不是生产版本。打包不改变[联调目标、资料目录或自动清理策略](../src/shell/main/environment.ts)，不提供正式签名、公证或自动更新。只用合成资料和专用测试账号。
+
+## 触发与取包
+
+[Desktop checks](../.github/workflows/desktop.yml) 的 `verify` 在 macOS 与 Windows 各执行 `npm ci` 和 `npm run check`。只有 `push` 到 `refs/heads/main`（包括合并后推送）且整个检查矩阵成功，`package` 才在两个干净环境中检出同一 SHA 并执行 `npm run package:desktop`。任一检查失败、跳过或取消都不打包。PR、`dev`、其他分支、标签和 `workflow_dispatch` 不打包；普通 `npm run build` 仍只编译。手动重跑会保留原事件，因此只允许首次运行打包；失败后须待下一次 `main` 推送。
+
+从目标提交的 Actions 运行页核对事件、分支、完整 SHA 和两项打包结果，下载对应的 artifact，先解开 Actions 外层压缩包：
+
+| Artifact | 内含文件（另附各自的 `SHA256SUMS`） |
+| --- | --- |
+| `Eupho-Desktop-macos-arm64-<SHA>` | `Eupho-Desktop-0.2.0-beta.1-macos-arm64.zip`、同名 `.dmg` |
+| `Eupho-Desktop-windows-x64-<SHA>` | `Eupho-Desktop-0.2.0-beta.1-windows-x64.exe`（NSIS 安装程序） |
+
+在各自解压目录核验，校验对象是内层文件，不是 Actions 外层包：
+
+- macOS：`shasum -a 256 -c SHA256SUMS`，两项均应为 `OK`。
+- Windows PowerShell：`Get-FileHash -Algorithm SHA256 .\*.exe`，将文件名及完整摘要与 `Get-Content .\SHA256SUMS` 的对应行逐一核对（十六进制不区分大小写）。
+
+不一致或缺件时停止安装。校验和不能代替来源验证或代码签名。工作流只有仓库内容读取权限，不创建标签、草稿或 Release。正式发布前另行审核，按 SHA 留存并复用已验收的文件和校验和，注意 Actions 的保留期限。
+
+## 构建与待验收项
+
+[打包脚本](../scripts/package-desktop.mjs) 由 [npm 脚本](../package.json) 在编译后调用，只接受原生 macOS arm64 或 Windows x64。使用[锁文件](../package-lock.json)指定的 Electron 和 electron-builder；需要能下载对应运行时与平台工具。应用内容取自 `dist`、包元数据和运行依赖，打包到 ASAR。`release` 下的未封装目录、调试配置和增量更新文件不上传。版本号取自 npm 包，macOS 的两个数字版本字段使用去掉预发布后缀的版本号，不能据此区分同版不同提交。
+
+- macOS 使用现有 [Dock 图标](../src/ui/public/eupho-dock.png)、ad hoc 签名和麦克风用途说明，未使用 Developer ID，未公证。Windows 使用现有 [ICO](../src/ui/public/eupho.ico)，CI 不注入签名证书。遇到 Gatekeeper 或 SmartScreen 拦截应记录现象，不关闭系统保护。
+- 两平台沿用 `org.echoasrecord.ear-desktop`。同一安装身份可能导致 NSIS 升级或替换旧安装；更名也不隔离已有 `EAR Desktop` 资料与安全存储。优先在隔离系统或虚拟机中验收，先退出程序并按[交付说明](../CONTRIBUTING.md#交付)完整备份。独立 `--user-data-dir` 隔离客户端配置，不隔离安装程序。不要让旧程序读取新库。
+- 首次合入 `main` 前确认旧版多触发器打包工作流不再存在。记录 Actions 运行、SHA、平台与摘要；分别验证安装、启动、图标、合成数据重启恢复、系统麦克风权限拒绝和允许、升级与卸载后的资料保留。开发窗口测试和静态验证不等于安装包或跨版本钥匙串验收。

@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, ipcMain, safeStorage, session } from 'electron'
+import { BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, session } from 'electron'
 import { join } from 'node:path'
 import { fileImport } from '../../collectors/file-import'
 import { microphone } from '../../collectors/microphone'
@@ -23,6 +23,7 @@ import { validCredentials, validForm, validRegistration } from '../ipc/validatio
 import { libraryActions, libraryScope } from './library'
 import { requireId, LibraryError } from '../../modules/raw-data'
 import { AppHost } from '../../modules/apps'
+import { ProcessorHost } from '../../modules/processors'
 import { AppDraftStore } from '../../infrastructure/app-drafts'
 import type { AppSnapshot } from '../../contracts/apps'
 
@@ -32,6 +33,7 @@ export async function registerDesktop(
   current: () => BrowserWindow | null,
 ) {
   const { store, settings, credentials, diagnostics } = LocalStore.openProfile(root, safeStorage)
+  nativeTheme.themeSource = settings.theme
   const drafts = new AppDraftStore(root, safeStorage)
   const { defaultTarget } = profileFor(build)
   const initial = settings.selectedInstance(
@@ -71,11 +73,26 @@ export async function registerDesktop(
         return 'other'
       },
     })
+    async function confirm(title: string, message: string, button: string) {
+      const win = current()
+      if (!win || win.isDestroyed()) return false
+      const result = await dialog.showMessageBox(win, {
+        type: 'question',
+        buttons: ['取消', button],
+        cancelId: 0,
+        defaultId: 0,
+        noLink: true,
+        message: title,
+        detail: `${identity.user?.username} · ${origin}\n\n${message}`,
+      })
+      return result.response === 1 && current() === win && !win.isDestroyed()
+    }
     return {
       origin,
       environment: environmentFor(origin, instanceId),
       api,
       identity,
+      processors: new ProcessorHost(identity, api, confirm),
       apps: new AppHost(identity, {
         api,
         ticket: uuid7,
@@ -95,20 +112,7 @@ export async function registerDesktop(
             ...(error.permission && { permission: error.permission }),
           }
         },
-        async confirm(title, message, button) {
-          const win = current()
-          if (!win || win.isDestroyed()) return false
-          const result = await dialog.showMessageBox(win, {
-            type: 'question',
-            buttons: ['取消', button],
-            cancelId: 0,
-            defaultId: 0,
-            noLink: true,
-            message: title,
-            detail: `${identity.user?.username} · ${origin}\n\n${message}`,
-          })
-          return result.response === 1 && current() === win && !win.isDestroyed()
-        },
+        confirm,
       }),
       transfer: transferActions(root, origin, store, settings, identity, api),
     }
@@ -170,6 +174,7 @@ export async function registerDesktop(
     const status = target.identity.status
     return {
       ...status,
+      theme: nativeTheme.themeSource,
       warning: [status.warning, store.recoveryWarning].filter(Boolean).join(' ') || null,
       environment: target.environment,
       pendingRecheck: target.identity.pendingRecheck,
@@ -192,6 +197,10 @@ export async function registerDesktop(
         await target.identity.restore()
       }
       return state()
+    },
+    setTheme: (_window, value) => {
+      nativeTheme.themeSource = settings.setTheme(value)
+      return nativeTheme.themeSource
     },
     connect: () => {
       signedOut()
@@ -340,7 +349,7 @@ export async function registerDesktop(
     claim: async (window, input) => {
       const id = requireId(input)
       if (settings.paused || target.identity.status.offline)
-        throw new TransferError('请先恢复上传并重新验证当前账号。', 'paused')
+        throw new TransferError('请先恢复上传并确认账号已连接。', 'paused')
       if (await library.claim(window, id)) await target.transfer.manual(id)
       return state()
     },
@@ -356,8 +365,15 @@ export async function registerDesktop(
     remoteDetail: (_w, id) => target.transfer.detail(id),
     download: (window, id) => target.transfer.download(window, id),
     cancelDownload: () => target.transfer.cancelDownload(),
+    processors: () => target.processors.list(),
+    changeProcessor: (_w, id, revision, action) => target.processors.change(id, revision, action),
+    processorSettings: (_w, id, version) => target.processors.settings(id, version),
+    saveProcessorSettings: (_w, id, version, change) =>
+      target.processors.saveSettings(id, version, change),
     appsList: () => target.apps.list(),
     appGrants: () => target.apps.grants(),
+    appSettings: (_w, id, revision) => target.apps.settings(id, revision),
+    saveAppSettings: (_w, id, revision, change) => target.apps.saveSettings(id, revision, change),
     appRemove: (_w, id, revision) => target.apps.remove(id, revision),
     appOpen: (_w, id) => target.apps.open(id),
     appChange: (_w, id, delivery, policy, action) =>
@@ -394,6 +410,10 @@ export async function registerDesktop(
       )
         return failure('denied', '不允许的请求来源。')
       const concurrent = [
+        // The account library reads a page in the background. Like appsList,
+        // this is read-only and Identity.authorized guards both sides of the await.
+        'remoteList',
+        'processors',
         'transfers',
         'control',
         'cancelDownload',
@@ -411,7 +431,19 @@ export async function registerDesktop(
         return failure('busy', '请先停止录音。')
       if (busy && !concurrent && name !== 'micStop')
         return failure('busy', '操作进行中，请稍后再试。')
-      if (!['transfers', 'state', 'appsList', 'appGrants', 'appDraft', 'appClose'].includes(name))
+      if (
+        ![
+          'transfers',
+          'state',
+          'setTheme',
+          'processors',
+          'remoteList',
+          'appsList',
+          'appGrants',
+          'appDraft',
+          'appClose',
+        ].includes(name)
+      )
         target.transfer.stopCleaning()
       const ownsLock = !busy && !concurrent
       if (ownsLock) busy = true

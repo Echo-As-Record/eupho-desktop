@@ -217,6 +217,9 @@ function appModule(m: Record<string, unknown>): AppModule {
       grant.granted_scopes.every((s) => matchesScope(s, egress)),
   )
   check(typeof m.icon === 'boolean')
+  // Settings are an online capability, not an authorization. Old directories
+  // omit this flag. Only an explicit true may advertise the settings form.
+  check(m.has_settings == null || typeof m.has_settings === 'boolean')
   const ui: AppModule['ui'] = {}
   for (const [variant, spec] of Object.entries(object(m.ui))) {
     const parsed = object(spec)
@@ -228,6 +231,7 @@ function appModule(m: Record<string, unknown>): AppModule {
   // become part of the host's directory or authorization decisions.
   return {
     ...grant,
+    ...(m.has_settings === true && { has_settings: true }),
     name: text(m.name),
     description: m.description == null ? null : text(m.description, 1024),
     version: text(m.version),
@@ -239,22 +243,28 @@ function appModule(m: Record<string, unknown>): AppModule {
   }
 }
 
-function selectApps<T>(entries: unknown, parse: (m: Record<string, unknown>) => T): T[] {
+export function selectModules<T>(
+  entries: unknown,
+  role: 'app' | 'processor',
+  parse: (m: Record<string, unknown>) => T,
+): T[] {
   check(Array.isArray(entries))
   const ids = new Set<string>(),
-    apps: T[] = []
+    selected: T[] = []
   for (const value of entries) {
     const m = object(value)
     const id = moduleId(m.id)
     check(!ids.has(id))
     ids.add(id)
-    if (m.role === 'app') apps.push(parse(m))
+    if (m.role === role) selected.push(parse(m))
   }
-  return apps
+  return selected
 }
 
-export const appDirectory = (data: Record<string, unknown>) => selectApps(data.modules, appModule)
-export const appGrants = (data: Record<string, unknown>) => selectApps(data.grants, appGrant)
+export const appDirectory = (data: Record<string, unknown>) =>
+  selectModules(data.modules, 'app', appModule)
+export const appGrants = (data: Record<string, unknown>) =>
+  selectModules(data.grants, 'app', appGrant)
 
 export function accessBody(app: AppModule, input: AppPolicy) {
   const p = object(input),

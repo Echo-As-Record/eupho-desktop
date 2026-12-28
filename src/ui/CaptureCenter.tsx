@@ -106,7 +106,7 @@ function MicPanel({ session, library, saved }: Props & { saved: () => void }) {
       },
       (next) => {
         sync(next)
-        feedback('', library === 'local' ? '录音已存到本机' : '录音已存入账号文件')
+        feedback('', library === 'local' ? '录音已存到本机' : '录音已保存')
         saved()
       },
     )
@@ -150,7 +150,6 @@ function MicPanel({ session, library, saved }: Props & { saved: () => void }) {
 export function CaptureCenter({
   session,
   library,
-  changeLibrary,
   method: selected,
   changeMethod: setSelected,
   file,
@@ -160,7 +159,6 @@ export function CaptureCenter({
   policy,
   openSettings,
 }: Props & {
-  changeLibrary: (library: Library) => void
   method: CollectorId
   changeMethod: (id: CollectorId) => void
   file: Selection | null
@@ -172,6 +170,8 @@ export function CaptureCenter({
 }) {
   const { snapshot, busy, feedback, run, sync } = session
   const { modules, settings } = snapshot.collectors
+  const automatic = library === 'account' && policy?.auto[selected]
+  const paused = snapshot.offline || policy?.paused
   const [actions, setActions] = useState<HTMLElement | null>(null)
   useLayoutEffect(() => {
     setActions(document.getElementById('page-actions'))
@@ -217,35 +217,30 @@ export function CaptureCenter({
         )}
         <div className="capture-destination">
           <div className="capture-target">
-            <span>保存到</span>
+            <Icon
+              name={
+                library === 'local' ? 'local' : automatic ? (paused ? 'pause' : 'synced') : 'person'
+              }
+              size={16}
+            />
             {snapshot.user ? (
-              <select
-                aria-label="保存到"
-                aria-describedby="capture-policy"
-                title={library === 'account' ? `账号文件 · ${snapshot.user.username}` : '仅本机'}
-                value={library}
-                disabled={busy || !!file}
-                onChange={(event) => {
-                  feedback('')
-                  changeLibrary(event.target.value === 'local' ? 'local' : 'account')
-                }}
-              >
-                <option value="account">账号文件 · {snapshot.user.username}</option>
-                <option value="local">仅本机</option>
-              </select>
+              <>
+                <b title={snapshot.user.username}>{snapshot.user.username}</b>
+                <span>·</span>
+                {!policy
+                  ? '正在检查上传设置'
+                  : !automatic
+                    ? '手动上传'
+                    : paused
+                      ? '恢复后自动上传'
+                      : '自动上传已开启'}
+              </>
             ) : (
-              <strong>仅本机</strong>
+              '仅存本机'
             )}
           </div>
-          <small id="capture-policy" className="capture-policy">
-            {library === 'local'
-              ? '不上传，共用此电脑账户的人可见'
-              : !policy
-                ? '自动上传状态待确认'
-                : policy.auto[selected]
-                  ? `${policy.paused || snapshot.offline ? '恢复后自动上传至' : '自动上传至'} ${snapshot.origin}`
-                  : '手动上传'}
-          </small>
+          {automatic && <small className="capture-policy">{snapshot.origin}</small>}
+          {!snapshot.user && <small className="capture-policy">共用此电脑账户的人可见</small>}
         </div>
       </div>
       {!settings[selected].enabled ? (
@@ -283,8 +278,8 @@ export function CaptureCenter({
                   library === 'local'
                     ? '已导入本机'
                     : next.items[0]?.pendingUpload
-                      ? '已导入账号文件，等待上传'
-                      : '已导入账号文件',
+                      ? '已导入，等待上传'
+                      : '已导入',
                 )
                 saved()
               },

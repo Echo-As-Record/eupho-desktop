@@ -3,6 +3,7 @@ import type { DesktopBridge } from '../../contracts/desktop'
 
 const bridge: DesktopBridge = {
   state: () => ipcRenderer.invoke('ear:state'),
+  setTheme: (theme) => ipcRenderer.invoke('ear:setTheme', theme),
   connect: () => ipcRenderer.invoke('ear:connect'),
   discover: (origin) => ipcRenderer.invoke('ear:discover', origin),
   configure: (origin, id) => ipcRenderer.invoke('ear:configure', origin, id),
@@ -38,11 +39,20 @@ const bridge: DesktopBridge = {
   remoteDetail: (id) => ipcRenderer.invoke('ear:remoteDetail', id),
   download: (id) => ipcRenderer.invoke('ear:download', id),
   cancelDownload: () => ipcRenderer.invoke('ear:cancelDownload'),
+  processors: () => ipcRenderer.invoke('ear:processors'),
+  changeProcessor: (id, revision, action) =>
+    ipcRenderer.invoke('ear:changeProcessor', id, revision, action),
+  processorSettings: (id, version) => ipcRenderer.invoke('ear:processorSettings', id, version),
+  saveProcessorSettings: (id, version, change) =>
+    ipcRenderer.invoke('ear:saveProcessorSettings', id, version, change),
   appsList: () => ipcRenderer.invoke('ear:appsList'),
   appOpen: (id) => ipcRenderer.invoke('ear:appOpen', id),
   appChange: (id, delivery, policy, action) =>
     ipcRenderer.invoke('ear:appChange', id, delivery, policy, action),
   appGrants: () => ipcRenderer.invoke('ear:appGrants'),
+  appSettings: (id, revision) => ipcRenderer.invoke('ear:appSettings', id, revision),
+  saveAppSettings: (id, revision, change) =>
+    ipcRenderer.invoke('ear:saveAppSettings', id, revision, change),
   appRemove: (id, revision) => ipcRenderer.invoke('ear:appRemove', id, revision),
   appCall: (ticket, request) => ipcRenderer.invoke('ear:appCall', ticket, request),
   appDraft: (ticket, date, value) => ipcRenderer.invoke('ear:appDraft', ticket, date, value),

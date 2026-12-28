@@ -2,42 +2,51 @@ import { describe, expect, it } from 'vitest'
 import { checkImport, violations } from '../../scripts/boundaries.mjs'
 
 describe('Desktop 模块边界', () => {
-  it.each([
-    ['ui/main.tsx', 'node:fs'],
-    ['ui/main.tsx', '../shell/main'],
-    ['ui/main.tsx', 'electron/renderer'],
-    ['ui/main.tsx', 'music-metadata'],
-    ['ui/main.tsx', '../../experiments/preview-02/ui/main.jsx'],
-    ['shell/main/index.ts', '../../../experiments/preview-02/host/client.mjs'],
-    ['infrastructure/http/index.ts', 'ear-desktop-preview-02'],
-    ['ui/main.tsx', '../contracts/api.generated'],
-    ['ui/apps/AppEditor.tsx', '../../modules/apps'],
-    ['modules/apps/index.ts', '../../infrastructure/http'],
-    ['modules/apps/index.ts', 'electron'],
-    ['modules/apps/index.ts', '../raw-data'],
-    ['ui/main.tsx', 'mdast-util-from-markdown'],
-    ['contracts/desktop.ts', './api.generated'],
-    ['shell/main/desktop.ts', '../../infrastructure/storage/private'],
-    ['modules/capture/job.ts', '../transfer/index.js'],
-    ['modules/transfer/task.ts', '../identity/private.js'],
-    ['modules/raw-data/save.ts', '../../infrastructure/db'],
-    ['modules/identity/session.ts', 'electron'],
-    ['collectors/mic/index.ts', '../import/index'],
-    ['collectors/mic/index.ts', '../../modules/transfer'],
-  ])('拒绝 %s → %s', (file, ref) => expect(checkImport(file, ref)).toBe(false))
-
-  it.each([
-    ['ui/main.tsx', 'react-dom/client'],
-    ['ui/main.tsx', '../contracts/ipc'],
-    ['modules/transfer/task.ts', '../identity/index.js'],
-    ['shell/main/index.ts', 'electron'],
-    ['shell/main/index.ts', '../../infrastructure/storage'],
-    ['shell/main/desktop.ts', '../../modules/apps'],
-    ['modules/apps/index.ts', '../identity'],
-    ['ui/apps/Markdown.tsx', 'mdast-util-from-markdown'],
-    ['infrastructure/http/index.ts', '../../contracts/api.generated'],
-    ['collectors/mic/index.ts', './recorder'],
-  ])('允许 %s → %s', (file, ref) => expect(checkImport(file, ref)).toBe(true))
+  const imports: [string, string[], string[]][] = [
+    // 来源、允许、拒绝。正反例一起检查，防止整层放开或一律禁止。
+    [
+      'ui/main.tsx',
+      ['react-dom/client', '../contracts/ipc'],
+      [
+        'node:fs',
+        '../shell/main',
+        'electron/renderer',
+        'music-metadata',
+        '../../experiments/preview-02/ui/main.jsx',
+        '../contracts/api.generated',
+        'mdast-util-from-markdown',
+      ],
+    ],
+    ['ui/apps/AppEditor.tsx', [], ['../../modules/apps']],
+    ['ui/apps/Markdown.tsx', ['mdast-util-from-markdown'], []],
+    [
+      'shell/main/index.ts',
+      ['electron', '../../infrastructure/storage'],
+      ['../../../experiments/preview-02/host/client.mjs'],
+    ],
+    ['shell/main/desktop.ts', ['../../modules/apps'], ['../../infrastructure/storage/private']],
+    ['infrastructure/http/index.ts', ['../../contracts/api.generated'], ['ear-desktop-preview-02']],
+    ['contracts/desktop.ts', [], ['./api.generated']],
+    [
+      'modules/apps/index.ts',
+      ['../identity'],
+      ['../../infrastructure/http', 'electron', '../raw-data'],
+    ],
+    ['modules/capture/job.ts', [], ['../transfer/index.js']],
+    ['modules/transfer/task.ts', ['../identity/index.js'], ['../identity/private.js']],
+    ['modules/raw-data/save.ts', [], ['../../infrastructure/db']],
+    ['modules/identity/session.ts', [], ['electron']],
+    [
+      'modules/processors/index.ts',
+      ['../identity'],
+      ['../apps', '../../infrastructure/http', 'electron'],
+    ],
+    ['collectors/mic/index.ts', ['./recorder'], ['../import/index', '../../modules/transfer']],
+  ]
+  it.each(imports)('%s 的依赖范围', (file, allow, deny) => {
+    for (const ref of allow) expect.soft(checkImport(file, ref), ref).toBe(true)
+    for (const ref of deny) expect.soft(checkImport(file, ref), ref).toBe(false)
+  })
 
   it('检查静态导入、转出、类型引用和动态导入', () => {
     const code = `import 'fs'; export * from 'electron'; type T = import('node:fs').Stats; import(name);`

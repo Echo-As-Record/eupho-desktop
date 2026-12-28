@@ -7,6 +7,7 @@ declare global {
   }
 }
 const initial: Snapshot = {
+  theme: 'system',
   origin: TEST_ORIGIN,
   pendingRecheck: false,
   environment: 'staging',
@@ -42,6 +43,7 @@ export function useSession() {
     expired.current = true
     setSnapshot({
       ...initial,
+      theme: snapshot.theme,
       origin: snapshot.origin,
       environment: snapshot.environment,
       localItems: snapshot.localItems,
@@ -58,6 +60,7 @@ export function useSession() {
     if (next.user && !(Date.parse(next.expiresAt ?? '') > Date.now())) {
       setSnapshot({
         ...initial,
+        theme: next.theme,
         origin: next.origin,
         environment: next.environment,
         info: next.info,

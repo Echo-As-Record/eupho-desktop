@@ -516,9 +516,33 @@ export interface paths {
     post?: never
     /**
      * 撤销本人的模块授权
-     * @description 使用我的授权中该项的修订，不要求模块在线，不删除历史或私有分区。
+     * @description 使用我的授权中该项的修订，不要求模块在线，不删除历史或私有分区。处理器只取消排队项，已领取的尝试仍能完成并发布。
      */
     delete: operations['revoke_api_dev0_2_users_me_module_grants__module_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/dev0-2/users/me/module-settings/{module_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 读取本人对在线模块的业务设置
+     * @description 仅本人。支持在启用或授权前读取；未保存或声明失效时返回当前默认值。
+     */
+    get: operations['get_settings_api_dev0_2_users_me_module_settings__module_id__get']
+    /**
+     * 全量替换本人的模块业务设置
+     * @description 使用设置专用修订，不改变用户授权。冲突或超时请重读，已领取的任务和已交付的调用不变。
+     */
+    put: operations['put_settings_api_dev0_2_users_me_module_settings__module_id__put']
+    post?: never
+    delete?: never
     options?: never
     head?: never
     patch?: never
@@ -727,6 +751,11 @@ export interface components {
        * @description 只用于对应列表和操作的账号修订
        */
       policy_revision: string
+      /**
+       * Has Settings
+       * @description 声明个人业务设置时为 true，否则省略
+       */
+      has_settings?: true | null
       /** Name */
       name: string
       /** Version */
@@ -776,6 +805,11 @@ export interface components {
       /** Granted Inputs */
       granted_inputs: components['schemas']['InputRule'][]
       policy_revision: components['schemas']['Revision']
+      /**
+       * Has Settings
+       * @description 声明个人业务设置时为 true，否则省略
+       */
+      has_settings?: true | null
       /** Name */
       name: string
       /** Version */
@@ -870,7 +904,7 @@ export interface components {
       /**
        * Server Version
        * @description 服务端软件版本，不用于协议协商。
-       * @example 0.9.0
+       * @example 0.11.0
        */
       server_version: string
       /**
@@ -1026,6 +1060,21 @@ export interface components {
        * @description 参数错误说明
        */
       detail: string
+    }
+    /** PersonalSettings */
+    PersonalSettings: {
+      /** Id */
+      id: string
+      settings_schema: components['schemas']['SettingsSchema']
+      /**
+       * Settings
+       * @description 本人的完整有效设置，未保存时使用声明默认值
+       */
+      settings: {
+        [key: string]: boolean | number | string
+      }
+      /** @description 仅供本账号和本次在线设置写入使用 */
+      settings_revision: components['schemas']['SettingsRevision']
     }
     /**
      * Problem
@@ -1456,6 +1505,60 @@ export interface components {
        * @description 允许的数据类别
        */
       categories: string[]
+    }
+    /** Setting */
+    Setting: {
+      /**
+       * Type
+       * @enum {string}
+       */
+      type: 'boolean' | 'integer' | 'number' | 'string'
+      /** Title */
+      title: string
+      /** Description */
+      description?: string | null
+      /** Default */
+      default: boolean | number | string
+      /** Minimum */
+      minimum?: number | null
+      /** Maximum */
+      maximum?: number | null
+      /** Minlength */
+      minLength?: number | null
+      /** Maxlength */
+      maxLength?: number | null
+      /** Enum */
+      enum?: (boolean | number | string)[] | null
+    }
+    /** SettingsChange */
+    SettingsChange: {
+      /** @description 上次读取的设置修订 */
+      base_settings_revision: components['schemas']['SettingsRevision']
+      /**
+       * Settings
+       * @description 完整替换，字段和值都必须符合当前设置声明
+       */
+      settings: {
+        [key: string]: boolean | number | string
+      }
+    }
+    SettingsRevision: string
+    /** SettingsSchema */
+    SettingsSchema: {
+      /**
+       * Type
+       * @constant
+       */
+      type: 'object'
+      /** Properties */
+      properties: {
+        [key: string]: components['schemas']['Setting']
+      }
+      /**
+       * Additionalproperties
+       * @constant
+       */
+      additionalProperties: false
     }
     /** Task */
     Task: {
@@ -3598,6 +3701,189 @@ export interface operations {
       }
     }
   }
+  get_settings_api_dev0_2_users_me_module_settings__module_id__get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        module_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PersonalSettings']
+        }
+      }
+      /** @description 未提供有效的身份凭据 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description 资源不存在 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description 设置或模块已变化，请重新读取 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description 请求参数校验失败 */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description 服务器内部错误 */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description 指定模块暂不可用 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  put_settings_api_dev0_2_users_me_module_settings__module_id__put: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        module_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SettingsChange']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PersonalSettings']
+        }
+      }
+      /** @description 请求格式错误；请求体不是有效的 JSON */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description 未提供有效的身份凭据 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description 资源不存在 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description 设置或模块已变化，请重新读取 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description 请求体过大 */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description 不支持此媒体类型 */
+      415: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description 请求参数校验失败 */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description 服务器内部错误 */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description 指定模块暂不可用 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   detail_api_dev0_2_processing__processing_id__get: {
     parameters: {
       query?: never
@@ -4003,7 +4289,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem']
         }
       }
-      /** @description 应用契约已变化，请重新加载；授权设置已变化，请重新读取；应用内容已改变，请重新加载；应用请求标识已用于其他参数；该日期已有生成任务，请查询进度 */
+      /** @description 应用契约已变化，请重新加载；应用内容已改变，请重新加载；应用请求标识已用于其他参数；该日期已有生成任务，请查询进度 */
       409: {
         headers: {
           [name: string]: unknown

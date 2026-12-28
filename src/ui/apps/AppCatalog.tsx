@@ -128,7 +128,17 @@ export function useCatalog(session: Session) {
     )
     if (epoch === lifetime.current) await refresh()
   }
-  return { items, grants, supported, pending, issue, refresh, invoke, change, remove }
+  return {
+    items,
+    grants,
+    supported,
+    pending,
+    issue,
+    refresh,
+    invoke,
+    change,
+    remove,
+  }
 }
 
 function Permissions({ grant }: { grant: AppGrant }) {
@@ -159,11 +169,13 @@ export function AppCatalog({
   open,
   busy,
   inspect,
+  configure,
 }: {
   catalog: ReturnType<typeof useCatalog>
   open: (app: AppSummary) => void
   busy: boolean
   inspect: string | null
+  configure: (app: AppSummary) => void
 }) {
   const { items, grants, issue, pending, change, remove } = catalog
   const [query, setQuery] = useState('')
@@ -196,6 +208,19 @@ export function AppCatalog({
                   <h2>{app.name}</h2>
                   {app.description && <small>{app.description}</small>}
                 </div>
+                {app.has_settings && (
+                  <button
+                    className="plain app-preferences"
+                    aria-haspopup="dialog"
+                    aria-label="应用设置"
+                    title="应用设置"
+                    disabled={disabled}
+                    onClick={() => configure(app)}
+                  >
+                    <Icon name="gear" size={16} />
+                    <span>设置</span>
+                  </button>
+                )}
                 {enabled ? (
                   <button className="quiet" disabled={disabled} onClick={() => open(app)}>
                     打开

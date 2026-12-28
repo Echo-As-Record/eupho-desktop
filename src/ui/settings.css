@@ -76,6 +76,97 @@
 .settings-body .actions {
   margin-top: 22px;
 }
+.processor-list > .row,
+.processor-item details {
+  color: var(--muted);
+  font-size: 13px;
+}
+.processor-list > .row {
+  padding-bottom: 12px;
+}
+.processor-item {
+  border-top: 1px solid var(--line);
+  padding: 15px 0;
+}
+.processor-item small {
+  margin-top: 2px;
+}
+.processor-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 12px;
+}
+.processor-item small .link {
+  margin-left: 8px;
+  font-size: inherit;
+}
+.processor-item details {
+  margin-top: 8px;
+}
+.processor-item summary {
+  cursor: pointer;
+}
+.processor-item details > div {
+  margin-top: 8px;
+  color: var(--ink);
+}
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+.theme-options label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px 6px;
+  margin: 0;
+  cursor: pointer;
+}
+.theme-options input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.theme-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.65;
+  overflow: hidden;
+  border-radius: 9px;
+  outline: 1px solid var(--line);
+}
+.theme-options label:has(:checked) .theme-preview {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.theme-preview::before,
+.theme-preview[data-theme='system']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  color-scheme: light;
+  --bar: linear-gradient(light-dark(#c3cad3, #4c505a) 0 0);
+  background:
+    linear-gradient(#10967a 0 0) 8% 25% / 21% 10%,
+    var(--bar) 8% 46% / 21% 5%,
+    var(--bar) 7% 62% / 16% 5%,
+    linear-gradient(light-dark(#434852, #ebedf1) 0 0) 59% 25% / 30% 9%,
+    var(--bar) 82% 46% / 50% 5%,
+    var(--bar) 68% 62% / 40% 5%,
+    linear-gradient(90deg, light-dark(#edf0f4, #15161a) 34%, light-dark(#fff, #24262c) 34%);
+  background-repeat: no-repeat;
+}
+.theme-preview[data-theme='dark']::before,
+.theme-preview[data-theme='system']::after {
+  color-scheme: dark;
+}
+.theme-preview[data-theme='system']::after {
+  clip-path: polygon(56% 0, 100% 0, 100% 100%, 44% 100%);
+}
 .setting-row,
 .summary-row,
 button.link.summary-row {
@@ -104,7 +195,7 @@ button.link.summary-row {
 .setting-row:has(input) {
   cursor: pointer;
 }
-.setting-row input[type='checkbox'] {
+:is(.setting-row, .processor-actions) input[type='checkbox'] {
   appearance: none;
   cursor: pointer;
   position: relative;
@@ -117,7 +208,7 @@ button.link.summary-row {
   margin: 0;
   padding: 0;
 }
-.setting-row input[type='checkbox']::after {
+:is(.setting-row, .processor-actions) input[type='checkbox']::after {
   content: '';
   position: absolute;
   inset: 3px auto auto 3px;
@@ -126,13 +217,13 @@ button.link.summary-row {
   height: 16px;
   border-radius: 50%;
 }
-.setting-row input:checked {
+:is(.setting-row, .processor-actions) input:checked {
   background: var(--accent);
 }
-.setting-row input:checked::after {
+:is(.setting-row, .processor-actions) input:checked::after {
   left: 19px;
 }
-.setting-row input:disabled,
+:is(.setting-row, .processor-actions) input:disabled,
 .setting-row select:disabled {
   cursor: not-allowed;
   opacity: 0.7;
@@ -155,10 +246,10 @@ button.link.summary-row {
   font-weight: 500;
 }
 @media (forced-colors: active) {
-  .setting-row input[type='checkbox'] {
+  :is(.setting-row, .processor-actions) input[type='checkbox'] {
     appearance: auto;
   }
-  .setting-row input[type='checkbox']::after {
+  :is(.setting-row, .processor-actions) input[type='checkbox']::after {
     display: none;
   }
 }

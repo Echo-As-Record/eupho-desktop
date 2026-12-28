@@ -1,7 +1,16 @@
-import { test, expect, _electron as electron, type Page } from '@playwright/test'
+import {
+  test,
+  expect,
+  _electron as electron,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test'
 import { TEST_ORIGIN } from '../../src/contracts/desktop'
 
-async function launch(mode: string, run: (page: Page) => Promise<void>) {
+async function launch(
+  mode: string,
+  run: (page: Page, desktop: ElectronApplication) => Promise<void>,
+) {
   const desktop = await electron.launch({
     args: [
       '--user-data-dir=' + test.info().outputPath('identity-profile'),
@@ -12,7 +21,7 @@ async function launch(mode: string, run: (page: Page) => Promise<void>) {
   })
   try {
     const page = await desktop.firstWindow()
-    await run(page)
+    await run(page, desktop)
   } finally {
     await desktop.close()
   }
@@ -30,6 +39,7 @@ async function checkRemembered(page: Page, expected?: string) {
   const menu = page.getByRole('dialog', { name: '当前账号' })
   await page.getByRole('button', { name: '账号菜单' }).click()
   await expect(menu.getByText('已记住登录', { exact: true })).toBeVisible()
+  await expect(menu.getByRole('button', { name: /重新验证|重新连接/ })).toHaveCount(0)
   if (expected) await expect(menu.getByText(expected, { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()
@@ -108,7 +118,9 @@ test('自定义目标只提供 dev0-1：重启复核后保留基础资料能力�
     await button('确认导入').click()
     await button('上传').click()
     await expect(page.getByRole('status')).toHaveText('上传成功')
-    await button('服务器文件').click()
+    await button('刷新').click()
+    await button('服务器详情').click()
+    await expect(page.getByText('服务器保存时间')).toBeVisible()
     await expect(page.getByRole('article')).toContainText('ear-synthetic.m4a')
   })
 })
@@ -116,21 +128,49 @@ test('自定义目标只提供 dev0-1：重启复核后保留基础资料能力�
 test('服务维护锁定资料，重启后不能借离线解锁；显式在线复核可恢复原登录', async () => {
   await launch('online', login)
   await launch('maintenance', async (page) => {
-    await expect(page.getByRole('button', { name: '重新验证登录' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: '重新连接' })).toBeEnabled()
     expect(await page.evaluate(() => window.ear.state())).toMatchObject({
       ok: true,
       value: { user: null, items: [], pendingRecheck: true },
     })
   })
   await launch('offline', async (page) => {
-    await expect(page.getByRole('button', { name: '重新验证登录' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: '重新连接' })).toBeEnabled()
     await expect(page.getByRole('button', { name: '账号文件' })).toHaveCount(0)
   })
   await launch('maintenance', async (page) => {
-    await page.getByRole('button', { name: '重新验证登录' }).click()
+    await page.getByRole('button', { name: '重新连接' }).click()
     await checkRemembered(page)
-    await expect(page.getByRole('button', { name: '账号文件' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '资料库' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
   })
+})
+
+test('联网时自动恢复登录，也可在离线时手动重连；在线不显示重连入口', async () => {
+  await launch('online', login)
+  for (const automatic of [true, false]) {
+    await launch('offline', async (page, desktop) => {
+      const menu = page.getByRole('dialog', { name: '当前账号' })
+      await page.getByRole('button', { name: '账号菜单' }).click()
+      await expect(menu.getByRole('button', { name: '重新连接' })).toBeEnabled()
+      await menu.getByRole('button', { name: '账号设置' }).click()
+      const panel = page.getByRole('dialog', { name: '设置', exact: true })
+      const reconnect = panel.getByRole('button', { name: '重新连接' })
+      await expect(panel).toContainText('当前服务器 · 离线')
+      await expect(reconnect).toBeEnabled()
+      await desktop.evaluate(() => {
+        process.env.EAR_FAKE_STATE = 'online'
+      })
+      if (automatic) await page.evaluate(() => window.dispatchEvent(new Event('online')))
+      else await reconnect.click()
+      await expect(panel).toContainText('当前服务器 · 已连接')
+      await expect(panel.getByRole('button', { name: /重新验证|重新连接/ })).toHaveCount(0)
+      await panel.getByRole('button', { name: '关闭设置' }).click()
+      await checkRemembered(page)
+    })
+  }
 })
 
 test('离线仅开放已有会话的本地副本；确认本地退出后不再恢复', async () => {
@@ -139,7 +179,7 @@ test('离线仅开放已有会话的本地副本；确认本地退出后不再�
     await page.getByRole('button', { name: '导入音频' }).click()
     await page.getByLabel('录音开始时间').fill('2026-12-17T14:00')
     await page.getByRole('button', { name: '确认导入' }).click()
-    await expect(page.getByRole('status')).toHaveText('已导入账号文件')
+    await expect(page.getByRole('status')).toHaveText('已导入')
   })
   await launch('offline', async (page) => {
     await expect(page.getByRole('button', { name: '账号菜单' })).toContainText('离线')

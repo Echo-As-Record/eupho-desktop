@@ -15,6 +15,7 @@ const allowed = {
   'shell/ipc': ['contracts', 'modules'],
   'modules/identity': ['contracts'],
   'modules/apps': ['contracts', 'modules/identity'],
+  'modules/processors': ['contracts', 'modules/identity'],
   'modules/raw-data': ['contracts', 'modules/identity'],
   'modules/capture': ['contracts', 'modules/identity', 'modules/raw-data'],
   'modules/transfer': ['contracts', 'modules/identity', 'modules/raw-data'],

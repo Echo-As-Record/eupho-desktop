@@ -82,6 +82,28 @@ const problem = (status: number, suffix: string, extra: Record<string, unknown> 
   )
 
 describe('应用目录与静态资源', () => {
+  it('设置能力只取在线项的明确声明，目录和授权写入不携带个人设置值', async () => {
+    const available = { ...wire, has_settings: true, settings: { theme: 'private' } }
+    const api = mock({ modules: [{ ...processor, has_settings: true }, available] })
+    expect(await api.apps(auth)).toStrictEqual([{ ...mod, has_settings: true }])
+    const request = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        ...available,
+        granted_permissions: policy.granted_permissions,
+      }),
+    )
+    const next = await new EarApi(request).appAccess(auth, { ...mod, has_settings: true }, policy)
+    expect(next.has_settings).toBe(true)
+    expect(next).not.toHaveProperty('settings')
+    expect(JSON.parse(String(request.mock.calls[0]![1]?.body))).toStrictEqual(policy)
+    for (const flag of [undefined, null, false]) {
+      const list = await mock({ modules: [{ ...wire, has_settings: flag }] }).apps(auth)
+      expect(list).toStrictEqual([mod])
+    }
+    await expect(
+      mock({ modules: [{ ...wire, has_settings: 'true' }] }).apps(auth),
+    ).rejects.toMatchObject({ code: 'integrity' })
+  })
   it('v1 绑定仅用于账号与原始资料；不向已退役的路径发送任何应用请求', async () => {
     const request = vi.fn<typeof fetch>()
     const api = new EarApi(request, {

@@ -168,7 +168,7 @@ export function Connection({ session }: { session: Session }) {
   }
   return (
     <>
-      <h2>{registering ? '注册 EAR 账号' : '登录 EAR'}</h2>
+      <h2>{registering ? '注册 Eupho 账号' : '登录 Eupho'}</h2>
       <div className="server-line">
         <Target snapshot={snapshot} />
         <button className="link" disabled={busy} onClick={() => change('server')}>
@@ -179,7 +179,7 @@ export function Connection({ session }: { session: Session }) {
       {snapshot.pendingRecheck && !registering && (
         <div className="actions">
           <button disabled={busy} onClick={() => session.refresh()}>
-            重新验证登录
+            {pending === 'refresh' ? '连接中…' : '重新连接'}
           </button>
           <button
             disabled={busy}
@@ -250,12 +250,12 @@ export function Connection({ session }: { session: Session }) {
               : '登录'}
         </button>
       </form>
-      {!snapshot.info && !busy && (
+      {!snapshot.info && !snapshot.pendingRecheck && !busy && (
         <button className="quiet wide" onClick={() => connect()}>
           重新连接
         </button>
       )}
-      {registering && <small>注册后需重新登录。EAR 不保存密码。</small>}
+      {registering && <small>注册后需重新登录。Eupho 不保存密码。</small>}
       <button
         className="link switch"
         disabled={busy || (!registering && !snapshot.info)}

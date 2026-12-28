@@ -19,6 +19,17 @@ beforeEach(() => {
 })
 afterEach(() => db.close())
 
+it('外观默认跟随系统，跨启动保留，拒绝无效值', () => {
+  expect(settings.theme).toBe('system')
+  for (const value of ['dark', 'light', 'system']) {
+    settings.setTheme(value)
+    expect(() => settings.setTheme(['dark'])).toThrow(StorageError)
+    expect(new Settings(db).theme).toBe(value)
+  }
+  db.exec("UPDATE settings SET value='unknown' WHERE name='theme'")
+  expect(settings.theme).toBe('system')
+})
+
 it('缺省不上传、永久保留；设置按实例、用户、采集器隔离，全局暂停不抹除授权', () => {
   expect(settings.paused).toBe(false)
   expect(settings.retention(account)).toBeNull()

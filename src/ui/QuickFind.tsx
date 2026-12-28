@@ -71,7 +71,7 @@ export function QuickFind({
           library,
           id: m.id,
           name: item.displayName || m.file_name,
-          detail: `${library === 'account' ? '账号文件' : '仅本机'} · ${new Date(m.started_at).toLocaleDateString('zh-CN')}`,
+          detail: `${library === 'account' ? '资料库' : snapshot.user ? '未关联文件' : '本机文件'} · ${new Date(m.started_at).toLocaleDateString('zh-CN')}`,
         })
       }
     }

@@ -41,7 +41,15 @@ function LocalConfirm({
 const inMenu = (action: PageAction) =>
   action.intent === 'delete' || (action.intent === 'generate' && action.priority === 'secondary')
 
-function AppActions({ model, manage }: { model: DocumentModel; manage: () => void }) {
+function AppActions({
+  model,
+  manage,
+  configure,
+}: {
+  model: DocumentModel
+  manage: () => void
+  configure: EditorProps['configure']
+}) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
   const host = document.getElementById('page-actions')
@@ -69,6 +77,19 @@ function AppActions({ model, manage }: { model: DocumentModel; manage: () => voi
         <Icon name="more" size={18} />
       </button>
       <div id={id} ref={menu} className="ae-menu" popover="auto" role="group" aria-label="应用操作">
+        {configure && (
+          <button
+            aria-haspopup="dialog"
+            disabled={model.saving || model.loading}
+            onClick={() => {
+              close()
+              configure()
+            }}
+          >
+            <Icon name="gear" size={16} />
+            应用设置
+          </button>
+        )}
         <button
           disabled={model.saving}
           onClick={() => {
@@ -150,7 +171,9 @@ function Notices({ model }: { model: DocumentModel }) {
         </small>
       )}
       {readOnly && remote && !('readonlyRows' in remote) && (
-        <aside>当前版本仅支持查看，更新 EAR 后再编辑。{(draft || pending) && '草稿已保留。'}</aside>
+        <aside>
+          当前版本仅支持查看，更新 Eupho 后再编辑。{(draft || pending) && '草稿已保留。'}
+        </aside>
       )}
       {running && (
         <div className="ae-progress" data-generation="running" aria-live="polite">
@@ -339,7 +362,7 @@ function Day({
   const { page } = props.view
   return (
     <div className="app-editor">
-      <AppActions model={model} manage={props.manage} />
+      <AppActions model={model} manage={props.manage} configure={props.configure} />
       {page.title !== props.view.app.name && <h2>{page.title}</h2>}
       <AppCalendar
         date={date}
