@@ -13,7 +13,7 @@ import { TransferCenter } from './TransferCenter'
 import { useRemoteFiles, RefreshFiles } from './RemoteLibrary'
 import { useTransfers, type TransferView } from './useTransfers'
 import { SettingsDialog, type SettingsGroup } from './SettingsDialog'
-import { AppCatalog, AppMark, useCatalog } from './apps/AppCatalog'
+import { AppCatalog, AppMark, useCatalog, webIssue } from './apps/AppCatalog'
 import { AppEditor } from './apps/AppEditor'
 import { ModuleSettings } from './ModuleSettings'
 import './workspace.css'
@@ -122,14 +122,16 @@ export function Workspace({
     }
   }
   function openApp(app: AppSummary) {
+    if (webIssue(app)) return go('catalog', app.id)
     if (app.id === active?.app.id) return
     if (busy || !leave()) return
     setOpening(app)
     setPage('catalog')
     void run(
       'appOpen',
-      () => window.ear.appOpen(app.id),
+      () => window.ear.appOpen(app.id, app.app_revision),
       (view) => {
+        if (!view) return // Web apps have a separate sandboxed window.
         setActive(view)
         setPage('app')
       },
@@ -271,7 +273,7 @@ export function Workspace({
                 <button
                   key={app.id}
                   aria-label={app.name}
-                  title={app.name}
+                  title={webIssue(app) ?? app.name}
                   className="app-link"
                   aria-current={displayed?.id === app.id ? 'page' : undefined}
                   disabled={busy || offline}
@@ -422,7 +424,10 @@ export function Workspace({
               <button
                 className="plain"
                 disabled={busy || catalog.pending}
-                onClick={() => void catalog.refresh()}
+                onClick={() => {
+                  feedback('')
+                  void catalog.refresh()
+                }}
               >
                 <Icon name="refresh" size={16} />
                 刷新
@@ -529,7 +534,7 @@ export function Workspace({
           {page === 'catalog' &&
             user &&
             !offline &&
-            (opening ? (
+            (opening && !snapshot.info?.api_versions.includes('dev0-3') ? (
               <div className="empty" aria-live="polite">
                 正在打开应用…
               </div>

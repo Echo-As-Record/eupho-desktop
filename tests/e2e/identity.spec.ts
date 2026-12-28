@@ -5,6 +5,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { TEST_ORIGIN } from '../../src/contracts/desktop'
 
 async function launch(
@@ -97,6 +98,36 @@ test('更换服务必须先核验并确认，已登录不能直接更换，重�
   })
 })
 
+async function checkRawData(page: Page) {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('导入音频').click()
+  await page.getByLabel('录音开始时间').fill('2026-12-17T14:00')
+  await page.getByLabel('来源', { exact: true }).selectOption('voice_recorder')
+  await button('确认导入').click()
+  await button('上传').click()
+  await expect(page.getByRole('status')).toHaveText('上传成功')
+  await button('刷新').click()
+  await button('服务器详情').click()
+  await expect(page.getByText('服务器保存时间')).toBeVisible()
+  await expect(page.getByRole('article')).toContainText('ear-synthetic.m4a')
+  await button('下载到电脑').click()
+  await expect(page.getByRole('status')).toContainText('文件已核对')
+  expect(await readFile(test.info().outputPath('identity-profile', 'verified.m4a'))).toEqual(
+    await readFile('tests/fixtures/ear-synthetic.m4a'),
+  )
+}
+
+test('dev0-3 目录故障：模块与授权列表 404 不阻断登录、导入、上传和原件回读', async () => {
+  await launch('retired-catalog', async (page) => {
+    await login(page)
+    await page.getByRole('button', { name: '添加应用' }).click()
+    await expect(page.getByRole('alert')).toContainText('应用加载失败')
+    await page.getByRole('button', { name: '资料库', exact: true }).click()
+    await checkRawData(page)
+    await checkRemembered(page)
+  })
+})
+
 test('自定义目标只提供 dev0-1：重启复核后保留基础资料能力，不显示应用入口', async () => {
   await launch('legacy-alt', async (page) => {
     await page.getByRole('button', { name: '更换服务器' }).click()
@@ -112,16 +143,7 @@ test('自定义目标只提供 dev0-1：重启复核后保留基础资料能力�
     await checkRemembered(page)
     await expect(button('添加应用')).toHaveCount(0)
     await expect(page.getByText('我的应用', { exact: true })).toHaveCount(0)
-    await button('导入音频').click()
-    await page.getByLabel('录音开始时间').fill('2026-12-17T14:00')
-    await page.getByLabel('来源', { exact: true }).selectOption('voice_recorder')
-    await button('确认导入').click()
-    await button('上传').click()
-    await expect(page.getByRole('status')).toHaveText('上传成功')
-    await button('刷新').click()
-    await button('服务器详情').click()
-    await expect(page.getByText('服务器保存时间')).toBeVisible()
-    await expect(page.getByRole('article')).toContainText('ear-synthetic.m4a')
+    await checkRawData(page)
   })
 })
 

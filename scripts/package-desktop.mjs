@@ -1,8 +1,9 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { createReadStream, existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { arch, platform } from 'node:process'
+import { arch, env, platform } from 'node:process'
 import builder from 'electron-builder'
 import manifest from '../package.json' with { type: 'json' }
 
@@ -12,7 +13,19 @@ if (!mac && !(platform === 'win32' && arch === 'x64')) {
   throw new Error(`Unsupported packaging host: ${platform}-${arch}`)
 }
 
-const output = 'release'
+function macOutput() {
+  if (env.GITHUB_ACTIONS) throw new Error('Build macOS installers locally, not in Actions.')
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
+  const sha = git('rev-parse', 'HEAD')
+  if (sha !== git('rev-parse', 'refs/remotes/origin/main') || git('status', '--porcelain')) {
+    throw new Error('Use a clean checkout of origin/main. See docs/packaging.md.')
+  }
+  const dir = `release/${sha}`
+  if (existsSync(dir)) throw new Error(`Check existing output before rebuilding: ${dir}`)
+  return dir
+}
+
+const output = mac ? macOutput() : 'release'
 const version = manifest.version
 const bundleVersion = version.split('-')[0]
 const name = `Eupho-Desktop-${version}-${mac ? 'macos-arm64' : 'windows-x64'}`

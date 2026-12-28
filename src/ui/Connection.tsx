@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import type { Info, Snapshot } from '../contracts/desktop'
+import { apiProtocols, type Info, type Snapshot } from '../contracts/desktop'
 import type { Session } from './useSession'
 import { Icon } from './Icon'
 
@@ -101,7 +101,7 @@ export function ServerForm({ session, back }: { session: Session; back: () => vo
             <dt>版本与模式</dt>
             <dd>
               {candidate.info.server_version} ·{' '}
-              {candidate.info.api_versions.includes('dev0-2') ? 'dev0-2' : 'dev0-1'} ·{' '}
+              {apiProtocols.find((v) => candidate.info.api_versions.includes(v))} ·{' '}
               {candidate.info.mode}
             </dd>
           </dl>

@@ -8,6 +8,7 @@ import type { ErrorCode } from '../../contracts/errors'
 import type {
   AppCall,
   AppGrant,
+  AppListing,
   AppMissing,
   AppModule,
   AppPermission,
@@ -20,6 +21,8 @@ import type {
   AppView,
 } from '../../contracts/apps'
 import type { Identity } from '../identity'
+import { canGrantRecords, trustedFrontend } from './web'
+export { trustedFrontend } from './web'
 import { bindPage, checkReply, makeCall, variant, type Binding } from './binding'
 
 export class AppError extends Error {
@@ -31,7 +34,7 @@ export class AppError extends Error {
   }
 }
 type Api = {
-  apps(token: string): Promise<AppModule[]>
+  apps(token: string): Promise<AppListing[]>
   appGrants(token: string): Promise<AppGrant[]>
   appSettings(token: string, id: string): Promise<PersonalSettings>
   saveAppSettings(
@@ -40,9 +43,9 @@ type Api = {
     change: SettingsChange,
   ): Promise<PersonalSettings>
   appRevoke(token: string, id: string, grantRevision: string): Promise<void>
-  appInfo(token: string, id: string): Promise<AppModule>
+  appInfo(token: string, id: string): Promise<AppListing>
   appPage(token: string, app: AppModule, variant: 'desktop' | 'default'): Promise<unknown>
-  appAccess(token: string, app: AppModule, policy: AppPolicy): Promise<AppModule>
+  appAccess(token: string, app: AppListing, policy: AppPolicy): Promise<AppListing>
   appCall(token: string, call: AppCall, slot: AppSlot): Promise<unknown>
 }
 type Scope = Account & { moduleId: string; revision: string; pageId: string; date: string }
@@ -51,6 +54,7 @@ export type AppPorts = {
   ticket: () => string
   classify: (error: unknown) => { status?: number; problem?: string; permission?: AppMissing }
   confirm: (title: string, message: string, button: string) => Promise<boolean>
+  invalidateAccess: (id: string) => void
   available: () => boolean
   draft: (scope: Scope, value: unknown) => AppSnapshot | null
 }
@@ -69,7 +73,7 @@ const permissions: Record<AppPermission, string> = {
   'data.egress': '向以下目标外发数据',
   'background.run': '在你离开后主动发起后台任务',
 }
-function summary(m: AppModule): AppSummary {
+function summary(m: AppListing): AppSummary {
   const {
     id,
     role,
@@ -87,6 +91,11 @@ function summary(m: AppModule): AppSummary {
     id,
     role,
     ...(m.has_settings === true && { has_settings: true }),
+    ...('frontend' in m && {
+      webStatus:
+        !m.frontend || !m.entry ? 'incompatible' : trustedFrontend(m) ? m.entry : 'unverified',
+    }),
+    ...(canGrantRecords(m) && { canGrantRecords: true }),
     app_revision,
     policy_revision,
     name,
@@ -188,7 +197,8 @@ export class AppHost {
   private async current(token: string, view: Active) {
     const app = await this.ports.api.appInfo(token, view.app.id)
     this.view(view.ticket)
-    if (!sameDelivery(view.app, app)) throw new AppError('应用已更新，请重新打开。')
+    if (!('ui' in app) || !sameDelivery(view.app, app))
+      throw new AppError('应用已更新，请重新打开。')
     available(app)
     return app
   }
@@ -266,8 +276,10 @@ export class AppHost {
       const grants = await this.ports.api.appGrants(token)
       guard()
       const grant = grants.find((item) => item.role === 'app' && item.id === id)
-      if (!grant || grant.policy_revision !== grantRevision)
+      if (!grant || grant.policy_revision !== grantRevision) {
+        this.ports.invalidateAccess(id)
         throw new AppError('授权已变化，请刷新后确认。')
+      }
       if (
         !(await this.ports.confirm(
           '移除应用并撤销授权？',
@@ -277,6 +289,7 @@ export class AppHost {
       )
         throw new AppError('已取消。', 'paused')
       guard()
+      this.ports.invalidateAccess(id)
       await this.ports.api.appRevoke(token, id, grantRevision)
     })
   }
@@ -288,7 +301,7 @@ export class AppHost {
     const next = await this.identity.authorized(owner, async (token, guard) => {
       const app = await this.ports.api.appInfo(token, id)
       guard()
-      if (app.id !== id) throw new AppError('应用身份不一致，请重新打开。')
+      if (app.id !== id || !('ui' in app)) throw new AppError('应用身份不一致，请重新打开。')
       available(app)
       let resource: 'desktop' | 'default'
       try {
@@ -313,7 +326,10 @@ export class AppHost {
   }
   async change(id: unknown, delivery: unknown, policy: unknown, action: unknown) {
     const owner = this.online()
-    if (typeof id !== 'string' || (action !== 'add' && action !== 'revoke'))
+    if (
+      typeof id !== 'string' ||
+      (action !== 'add' && action !== 'revoke' && action !== 'allow-records')
+    )
       throw new AppError('未知应用操作。', 'invalid-input')
     this.reset()
     return this.identity.authorized(owner, async (token, guard) => {
@@ -324,8 +340,12 @@ export class AppHost {
         app.app_revision !== delivery ||
         app.policy_revision !== policy ||
         app.enabled === (action === 'add')
-      )
+      ) {
+        this.ports.invalidateAccess(id)
         throw new AppError('应用或权限已变化，请刷新后确认。')
+      }
+      if (action === 'add' && 'frontend' in app && !trustedFrontend(app))
+        throw new AppError('此应用版本尚未通过桌面端核验。', 'app-incompatible')
       if (
         action === 'add' &&
         app.granted_permissions.length &&
@@ -336,7 +356,18 @@ export class AppHost {
         ))
       )
         throw new AppError('已取消。', 'paused')
-      if (action !== 'add') {
+      if (action === 'allow-records') {
+        if (!canGrantRecords(app)) throw new AppError('应用或权限已变化，请刷新后确认。')
+        if (
+          !(await this.ports.confirm(
+            '允许 Eupho 记录读取全部记录？',
+            `${app.id} · ${app.version}\n${permissions['records.read']}。不包含原件访问权限。授权会保留，可在详情中撤回。`,
+            '允许读取记录',
+          ))
+        )
+          throw new AppError('已取消。', 'paused')
+      }
+      if (action === 'revoke') {
         if (
           !(await this.ports.confirm(
             `撤回授权 · ${app.name}`,
@@ -345,14 +376,16 @@ export class AppHost {
           ))
         )
           throw new AppError('已取消。', 'paused')
-        guard()
       }
       guard()
+      // Keep the page on cancellation, but invalidate before sending a mutation:
+      // losing the response does not mean the old permissions still apply.
+      this.ports.invalidateAccess(id)
       return summary(
         await this.ports.api.appAccess(token, app, {
           enabled: true,
           base_policy_revision: policy,
-          granted_permissions: [],
+          granted_permissions: action === 'allow-records' ? ['records.read'] : [],
           granted_scope_ids: [],
         }),
       )
@@ -439,6 +472,7 @@ export class AppHost {
     const updated = await this.ports.api.appAccess(token, fresh, policy)
     guard()
     this.view(view.ticket)
+    if (!('ui' in updated)) throw new AppError('应用已更新，请重新打开。')
     view.app = updated
     throw new AppError('已授权。请再次点击以继续。', 'app-granted')
   }

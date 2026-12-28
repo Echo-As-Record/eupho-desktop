@@ -306,7 +306,7 @@ export function SettingsDialog({
                 <p>登录后可管理处理器授权。</p>
               ) : snapshot.offline ? (
                 <p>重新连接后可查看和更改授权。</p>
-              ) : !snapshot.info?.api_versions.includes('dev0-2') ? (
+              ) : !snapshot.info?.api_versions.some((v) => v === 'dev0-2' || v === 'dev0-3') ? (
                 <p>当前服务器不支持处理器授权。</p>
               ) : (
                 <ProcessorSettings

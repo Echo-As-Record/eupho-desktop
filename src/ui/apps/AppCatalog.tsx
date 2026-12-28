@@ -13,6 +13,11 @@ const labels: Record<AppPermission, string> = {
   'background.run': '后台运行',
 }
 
+export function webIssue(app: AppSummary) {
+  if (app.webStatus === 'incompatible') return '此版本没有兼容的桌面页面。'
+  if (app.webStatus === 'unverified') return '此版本未通过桌面端核验，请联系管理员核对应用包。'
+}
+
 export function AppMark({ app }: { app: AppSummary }) {
   const color = Array.from(app.id).reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 4, 0)
   return (
@@ -24,7 +29,7 @@ export function AppMark({ app }: { app: AppSummary }) {
 
 export function useCatalog(session: Session) {
   const { user, origin, offline, info } = session.snapshot
-  const supported = !!info?.api_versions.includes('dev0-2')
+  const supported = !!info?.api_versions.some((v) => v === 'dev0-2' || v === 'dev0-3')
   const [items, setItems] = useState<AppSummary[]>([])
   const [grants, setGrants] = useState<AppGrant[]>([])
   const [pending, setPending] = useState(false)
@@ -78,7 +83,7 @@ export function useCatalog(session: Session) {
       if (generation !== seq.current) return
       setItems(list.status === 'fulfilled' ? list.value : [])
       setGrants(personal.status === 'fulfilled' ? personal.value : [])
-      if (list.status === 'rejected') setIssue('应用加载失败，请刷新。草稿仍在本机。')
+      if (list.status === 'rejected') setIssue('应用加载失败，请检查网络或服务器后刷新。')
       else if (personal.status === 'rejected') setIssue('权限加载失败，刷新后再试移除应用。')
     } catch (error) {
       if (generation === seq.current) {
@@ -123,7 +128,14 @@ export function useCatalog(session: Session) {
       () => window.ear.appChange(app.id, app.app_revision, app.policy_revision, action),
       (next) => {
         setItems((list) => list.map((item) => (item.id === next.id ? next : item)))
-        current.current.feedback('', action === 'add' ? `已添加「${app.name}」` : '已撤回授权')
+        current.current.feedback(
+          '',
+          action === 'add'
+            ? `已添加「${app.name}」`
+            : action === 'allow-records'
+              ? '已允许读取记录，请重新打开应用。'
+              : '已撤回授权',
+        )
       },
     )
     if (epoch === lifetime.current) await refresh()
@@ -199,6 +211,7 @@ export function AppCatalog({
         {list.map((app) => {
           const grant = grants.find((g) => g.id === app.id)
           const disabled = busy || pending
+          const reason = webIssue(app)
           const details = expanded === app.id
           return (
             <article key={app.id}>
@@ -207,6 +220,7 @@ export function AppCatalog({
                 <div className="catalog-title">
                   <h2>{app.name}</h2>
                   {app.description && <small>{app.description}</small>}
+                  {reason && <small>{reason}</small>}
                 </div>
                 {app.has_settings && (
                   <button
@@ -222,13 +236,17 @@ export function AppCatalog({
                   </button>
                 )}
                 {enabled ? (
-                  <button className="quiet" disabled={disabled} onClick={() => open(app)}>
+                  <button
+                    className="quiet"
+                    disabled={disabled || !!reason}
+                    onClick={() => open(app)}
+                  >
                     打开
                   </button>
                 ) : (
                   <button
                     className="add-choice"
-                    disabled={disabled}
+                    disabled={disabled || !!reason}
                     onClick={() => void change(app, 'add')}
                   >
                     <Icon name="plus" size={15} />
@@ -252,6 +270,15 @@ export function AppCatalog({
                   </small>
                   {enabled && (
                     <div className="actions">
+                      {app.canGrantRecords && (
+                        <button
+                          className="link"
+                          disabled={disabled}
+                          onClick={() => void change(app, 'allow-records')}
+                        >
+                          允许读取记录
+                        </button>
+                      )}
                       {!!app.granted_permissions.length && (
                         <button
                           className="link"
@@ -304,7 +331,7 @@ export function AppCatalog({
       {!!retained.length && (
         <section className="catalog-group">
           <h3>
-            未启用的应用授权<span>{retained.length}</span>
+            其他应用授权<span>{retained.length}</span>
           </h3>
           <p>应用离线时也能撤销授权，文档和草稿会保留。</p>
           {retained.map((grant) => (
