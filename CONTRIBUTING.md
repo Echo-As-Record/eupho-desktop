@@ -52,11 +52,15 @@
 
 新版人读术语参照[三端术语提案 #117](https://github.com/eupho-project/eupho-server/blob/4af554a234c4f085a4f02265b049a150c4b95c70/docs/proposals/glossary-record-activity.md)。原始数据指文件和采集信息，原件仅指文件本身。提案已合入 `dev`，不等于新接口已冻结。修改设置时须同时检查[统一入口和快捷入口](tests/e2e/settings.spec.ts)，不能创建第二套授权状态。
 
-阶段 4 用[本机资料窗口测试](tests/e2e/library.spec.ts)模拟系统确认、文件选择、回收站和首次发送失败；[存储故障测试](tests/unit/library.test.ts)构造提交前后状态，核对唯一可见空间及待传意图。验收真实回收站须另用可丢弃的合成资料。传输替身只验证统一的请求边界，不证明真实 EarLink 可用。
+[处理器回归](tests/unit/processors.test.ts)分别检查角色、在线版本、设置修订与授权修订。在[合成窗口](tests/e2e/apps.spec.ts)验证先配置再授权、冲突后保留两端不同字段、部分授权单独扩权及处理器离线撤权后保留设置。
+
+阶段 4 用[本机资料窗口测试](tests/e2e/library.spec.ts)模拟系统确认、文件选择、回收站和首次发送失败。手动重试使用 `422`，等到「需要处理」后重试并核对回执和空队列；`503` 会自动退避重试，另由[队列测试](tests/unit/queue.test.ts)覆盖。[存储故障测试](tests/unit/library.test.ts)构造提交前后状态，核对唯一可见空间及待传意图。验收真实回收站须另用可丢弃的合成资料。传输替身只验证统一的请求边界，不证明真实 EarLink 可用。
 
 正式提请合并或发布前集中执行 `npm run check`，同一版本不重复全检。执行 `git diff --check` 和 `git diff --cached --check`，核对文档链接；按 [PR 模板](.github/pull_request_template.md) 说明平台、检查结果与缺口。变更行为时同步说明和测试，长期取舍先由人确认并保留决策历史。至少一名非作者开发者审核。
 
 [GitHub Actions](.github/workflows/desktop.yml) 在 macOS 与 Windows 分别执行干净安装和工程检查。窗口测试使用独立入口替换文件选择与网络，覆盖真实渲染、IPC、SQLite、M4A 解析、登录失败、登录、上传、重传和退出。CI 不使用公网账号。真实联调按 [README](README.md) 单独进行。只用合成数据，禁止提交真实录音、账号凭据、证书或测试用户目录。
+
+**安装包仅在 `main` 更新时构建。** 新版打包任务只允许 `push` 到 `refs/heads/main`（包括合并 PR 后的推送），且须等待该提交的双平台检查通过。功能分支、`dev`、PR、手动检查、重跑和推送标签均不打包。检查中的 `npm run build` 只编译程序，不生成安装包。发版时按提交 SHA 复用已验收的安装包与校验和，不因打标签或创建 Release 再构建一次。详见[内测包下载与验收](docs/packaging.md)。
 
 阶段 3 的 [Electron 会话测试](tests/e2e/identity.spec.ts)复用同一临时配置重启多个进程，覆盖换服、恢复、远端撤销、离线和本机退出。开发机默认替换密钥提供方，避免请求个人钥匙串权限。托管 CI 使用 Electron 的系统后端和合成凭据。人工验证时只用独立测试配置和测试账号，不将凭据、数据库或截图中的私人信息附在 PR 中。
 

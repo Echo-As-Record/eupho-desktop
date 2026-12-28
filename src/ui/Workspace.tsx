@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppSummary, AppView } from '../contracts/apps'
+import type { OnlineProcessor } from '../contracts/processors'
 import type { CollectorId, Library, Selection } from '../contracts/desktop'
 import { Brand, Warning } from './Brand'
 import { Icon } from './Icon'
@@ -14,7 +15,7 @@ import { useTransfers, type TransferView } from './useTransfers'
 import { SettingsDialog, type SettingsGroup } from './SettingsDialog'
 import { AppCatalog, AppMark, useCatalog } from './apps/AppCatalog'
 import { AppEditor } from './apps/AppEditor'
-import { AppSettings } from './apps/AppSettings'
+import { ModuleSettings } from './ModuleSettings'
 import './workspace.css'
 
 type Page = 'library' | 'capture' | 'sync' | 'catalog' | 'app'
@@ -54,7 +55,7 @@ export function Workspace({
   const [method, setMethod] = useState<CollectorId>('microphone')
   const [file, setFile] = useState<Selection | null>(null)
   const [settings, setSettings] = useState<SettingsGroup | null>(null)
-  const [preferences, setPreferences] = useState<AppSummary | null>(null)
+  const [preferences, setPreferences] = useState<AppSummary | OnlineProcessor | null>(null)
   const [collapsed, setCollapsed] = useState(false)
   const [search, setSearch] = useState(false)
   const [focusItem, setFocusItem] = useState<{ id: string } | null>(null)
@@ -586,11 +587,15 @@ export function Workspace({
         />
       )}
       {preferences && user && (
-        <AppSettings
-          key={JSON.stringify([snapshot.origin, user.id, preferences.id, preferences.app_revision])}
-          app={preferences}
-          accountLabel={`${user.username} · ${snapshot.origin}`}
-          invoke={catalog.invokeSettings}
+        <ModuleSettings
+          key={JSON.stringify([
+            snapshot.origin,
+            user.id,
+            preferences.id,
+            'app_revision' in preferences ? preferences.app_revision : preferences.version,
+          ])}
+          target={preferences}
+          session={session}
           close={() => setPreferences(null)}
         />
       )}
@@ -600,6 +605,7 @@ export function Workspace({
           session={session}
           view={view}
           close={() => setSettings(null)}
+          configureProcessor={setPreferences}
           login={back}
           openServer={openServer}
         />

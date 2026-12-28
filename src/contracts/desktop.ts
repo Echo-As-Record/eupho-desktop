@@ -157,6 +157,12 @@ export interface DesktopBridge {
   cancelDownload(): Promise<Reply<void>>
   processors(): Promise<Reply<ProcessorAccess[]>>
   changeProcessor(id: string, revision: string, action: ProcessorAction): Promise<Reply<boolean>>
+  processorSettings(id: string, version: string): Promise<Reply<PersonalSettings>>
+  saveProcessorSettings(
+    id: string,
+    version: string,
+    change: SettingsChange,
+  ): Promise<Reply<PersonalSettings>>
   appsList(): Promise<Reply<AppSummary[]>>
   appGrants(): Promise<Reply<AppGrant[]>>
   appSettings(moduleId: string, appRevision: string): Promise<Reply<PersonalSettings>>

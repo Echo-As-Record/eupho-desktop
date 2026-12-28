@@ -24,6 +24,8 @@ const operations = [
   'cancelDownload',
   'processors',
   'changeProcessor',
+  'processorSettings',
+  'saveProcessorSettings',
   'appsList',
   'appGrants',
   'appSettings',

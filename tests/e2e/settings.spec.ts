@@ -41,6 +41,8 @@ test('统一设置：访客修改外观和采集偏好，重启登录后保留�
     const { panel, button, group } = controls(page)
     await button('不登录，直接使用').click()
     await button('设置').click()
+    await expect(panel).toContainText('客户端版本')
+    await expect(panel).toContainText(/\d+\.\d+\.\d+[-.\w]* · (本地构建|构建 \d+ · [a-f0-9]{8})/)
     await group('自动上传').click()
     await expect(panel.getByRole('checkbox')).toHaveCount(0)
     await group('空间与权限').click()

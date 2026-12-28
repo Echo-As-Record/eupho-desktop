@@ -1,3 +1,9 @@
+import type { ErrorCode } from '../../contracts/errors'
+import {
+  settingsChange,
+  type PersonalSettings,
+  type SettingsChange,
+} from '../../contracts/module-settings'
 import type {
   OnlineProcessor,
   ProcessorEntry,
@@ -11,9 +17,22 @@ interface ProcessorApi {
   processorGrants(token: string): Promise<ProcessorGrant[]>
   approveProcessor(token: string, item: OnlineProcessor): Promise<void>
   revokeModule(token: string, id: string, revision: string): Promise<void>
+  moduleSettings(token: string, id: string): Promise<PersonalSettings>
+  saveModuleSettings(
+    token: string,
+    current: PersonalSettings,
+    change: SettingsChange,
+  ): Promise<PersonalSettings>
 }
 
-export class ProcessorError extends Error {}
+export class ProcessorError extends Error {
+  constructor(
+    message: string,
+    readonly code: ErrorCode = 'app-policy',
+  ) {
+    super(message)
+  }
+}
 
 function changed(): never {
   throw new ProcessorError('处理器或授权已变化，请核对最新范围。')
@@ -47,6 +66,58 @@ export class ProcessorHost {
         else rows.set(id, { id, online: null, grant })
       }
       return [...rows.values()]
+    })
+  }
+
+  settings(id: unknown, version: unknown) {
+    return this.withSettings(id, version)
+  }
+
+  saveSettings(id: unknown, version: unknown, change: unknown) {
+    return this.withSettings(id, version, { change })
+  }
+
+  // Settings are independent of input consent. A read can recover after an
+  // uncertain PUT, but a disconnected session must never queue a write.
+  private async withSettings(id: unknown, version: unknown, write?: { change: unknown }) {
+    const owner = this.identity.account()
+    if (write && this.identity.status.offline)
+      throw new ProcessorError('请先重新连接服务器。', 'network')
+    if (
+      typeof id !== 'string' ||
+      id.length > 194 ||
+      id.split('.').length !== 3 ||
+      !id
+        .split('.')
+        .every((part) => part.length <= 64 && /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(part)) ||
+      typeof version !== 'string' ||
+      !version ||
+      version.length > 256
+    )
+      throw new ProcessorError('处理器信息无效。', 'invalid-input')
+
+    return this.identity.authorized(owner, async (token, guard) => {
+      const entry = (await this.api.processors(token)).find((item) => item.id === id)
+      guard()
+      if (!entry || 'invalid' in entry || entry.version !== version || !entry.hasSettings)
+        throw new ProcessorError('处理器设置已变化，请刷新列表。', 'app-changed')
+      const current = await this.api.moduleSettings(token, entry.id)
+      guard()
+      if (current.id !== id)
+        throw new ProcessorError('处理器身份已变化，请重新打开。', 'app-changed')
+      if (!write) return current
+      const input = write.change
+      if (!input || typeof input !== 'object' || !Object.hasOwn(input, 'base_settings_revision'))
+        throw new ProcessorError('设置不完整，请重新打开。', 'invalid-input')
+      if ((input as SettingsChange).base_settings_revision !== current.settings_revision)
+        throw new ProcessorError('其他设备已更新设置，请核对后再保存。', 'conflict')
+      let change: SettingsChange
+      try {
+        change = settingsChange(current, input)
+      } catch {
+        throw new ProcessorError('请检查设置项的格式和范围。', 'invalid-input')
+      }
+      return this.api.saveModuleSettings(token, current, change)
     })
   }
 

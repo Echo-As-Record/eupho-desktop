@@ -147,11 +147,11 @@ function problem(
     if (status === 409 && type === problems + 'settings-conflict')
       return new ApiError('设置已变化，请重新读取后再确认。', false, 'conflict')
     if (status === 404)
-      return new ApiError('应用不再提供设置，请刷新应用列表。', false, 'app-changed')
+      return new ApiError('此模块不再提供设置，请刷新列表。', false, 'app-changed')
     if (status === 503)
-      return new ApiError('应用暂时不在线，请稍后刷新。', false, 'app-unavailable')
+      return new ApiError('此模块暂时不在线，请稍后刷新。', false, 'app-unavailable')
     if ([400, 413, 415, 422].includes(status))
-      return new ApiError('设置不符合应用要求，请检查后再保存。', false, 'invalid-input')
+      return new ApiError('设置不符合要求，请检查后再保存。', false, 'invalid-input')
   }
   if (path.startsWith('/modules/') || path === '/app-calls' || path.startsWith(grantPath)) {
     if (status === 404)
@@ -540,16 +540,24 @@ export class EarApi {
     return appGrants(await this.send(grantPath, 'GET', token))
   }
 
-  async appSettings(token: string, id: string): Promise<PersonalSettings> {
+  appSettings(token: string, id: string) {
+    return this.moduleSettings(token, id)
+  }
+
+  saveAppSettings(token: string, current: PersonalSettings, change: SettingsChange) {
+    return this.saveModuleSettings(token, current, change)
+  }
+
+  async moduleSettings(token: string, id: string): Promise<PersonalSettings> {
     const result = await this.send(settingsPrefix + moduleId(id), 'GET', token)
     try {
       return parseSettings(result, id)
     } catch {
-      throw new ApiError('无法核对应用设置，请刷新应用列表。', false, 'integrity')
+      throw new ApiError('无法核对个人设置，请刷新列表。', false, 'integrity')
     }
   }
 
-  async saveAppSettings(
+  async saveModuleSettings(
     token: string,
     current: PersonalSettings,
     change: SettingsChange,

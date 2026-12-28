@@ -93,12 +93,13 @@
 }
 .processor-actions {
   display: flex;
+  align-items: center;
   flex-shrink: 0;
-  gap: 8px;
+  gap: 12px;
 }
-.processor-actions button {
-  padding: 6px 12px;
-  font-size: 13px;
+.processor-item small .link {
+  margin-left: 8px;
+  font-size: inherit;
 }
 .processor-item details {
   margin-top: 8px;
@@ -194,7 +195,7 @@ button.link.summary-row {
 .setting-row:has(input) {
   cursor: pointer;
 }
-.setting-row input[type='checkbox'] {
+:is(.setting-row, .processor-actions) input[type='checkbox'] {
   appearance: none;
   cursor: pointer;
   position: relative;
@@ -207,7 +208,7 @@ button.link.summary-row {
   margin: 0;
   padding: 0;
 }
-.setting-row input[type='checkbox']::after {
+:is(.setting-row, .processor-actions) input[type='checkbox']::after {
   content: '';
   position: absolute;
   inset: 3px auto auto 3px;
@@ -216,13 +217,13 @@ button.link.summary-row {
   height: 16px;
   border-radius: 50%;
 }
-.setting-row input:checked {
+:is(.setting-row, .processor-actions) input:checked {
   background: var(--accent);
 }
-.setting-row input:checked::after {
+:is(.setting-row, .processor-actions) input:checked::after {
   left: 19px;
 }
-.setting-row input:disabled,
+:is(.setting-row, .processor-actions) input:disabled,
 .setting-row select:disabled {
   cursor: not-allowed;
   opacity: 0.7;
@@ -245,10 +246,10 @@ button.link.summary-row {
   font-weight: 500;
 }
 @media (forced-colors: active) {
-  .setting-row input[type='checkbox'] {
+  :is(.setting-row, .processor-actions) input[type='checkbox'] {
     appearance: auto;
   }
-  .setting-row input[type='checkbox']::after {
+  :is(.setting-row, .processor-actions) input[type='checkbox']::after {
     display: none;
   }
 }

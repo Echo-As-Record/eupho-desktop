@@ -367,6 +367,9 @@ export async function registerDesktop(
     cancelDownload: () => target.transfer.cancelDownload(),
     processors: () => target.processors.list(),
     changeProcessor: (_w, id, revision, action) => target.processors.change(id, revision, action),
+    processorSettings: (_w, id, version) => target.processors.settings(id, version),
+    saveProcessorSettings: (_w, id, version, change) =>
+      target.processors.saveSettings(id, version, change),
     appsList: () => target.apps.list(),
     appGrants: () => target.apps.grants(),
     appSettings: (_w, id, revision) => target.apps.settings(id, revision),

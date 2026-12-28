@@ -4,6 +4,7 @@ export type OnlineProcessor = {
   name: string
   version: string
   description: string
+  hasSettings: boolean
   revision: string
   inputs: string[]
   outputs: string[]

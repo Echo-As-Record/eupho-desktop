@@ -1,6 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import type { AppSummary } from '../../contracts/apps'
-import type { Reply } from '../../contracts/desktop'
+import type { AppSummary } from '../contracts/apps'
+import type { OnlineProcessor } from '../contracts/processors'
+import type { Reply } from '../contracts/desktop'
+import type { Session } from './useSession'
 import {
   fieldIssue,
   fitsSettings,
@@ -10,14 +12,13 @@ import {
   type SettingField,
   type SettingValue,
   type SettingsValues,
-} from '../../contracts/module-settings'
-import { Icon } from '../Icon'
-import './app-settings.css'
+} from '../contracts/module-settings'
+import { Icon } from './Icon'
+import './module-settings.css'
 
 type Props = {
-  app: AppSummary
-  accountLabel?: string
-  invoke: <T>(operation: () => Promise<Reply<T>>) => Promise<T>
+  target: AppSummary | OnlineProcessor
+  session: Session
   close: () => void
 }
 
@@ -145,18 +146,23 @@ function lockMessage(error: unknown) {
     case 'app-incompatible':
       return changed
     case 'app-unavailable':
-      return '应用暂时不可用，请稍后重新打开。'
+      return '设置暂时不可用，请稍后重新打开。'
     case 'session':
     case 'instance-mismatch':
     case 'closed':
     case 'denied':
-      return '当前无法访问此应用，请重新打开。'
+      return '当前无法访问这些设置，请重新打开。'
   }
 }
 
-export function AppSettings({ app, accountLabel, invoke, close }: Props) {
+export function ModuleSettings({ target, session, close }: Props) {
+  const title = 'app_revision' in target ? '应用设置' : '处理器设置'
+  const { user, origin } = session.snapshot
   const dialog = useRef<HTMLDialogElement>(null)
   const live = useRef(false)
+  const pendingRecovery = useRef(false)
+  const current = useRef(session)
+  current.current = session
   const [base, setBase] = useState<PersonalSettings | null>(null)
   const [input, setInput] = useState<SettingsValues>({})
   const [step, setStep] = useState<Step>({ kind: 'reading' })
@@ -179,12 +185,39 @@ export function AppSettings({ app, accountLabel, invoke, close }: Props) {
     setStep({ kind: 'ready', saved })
   }
 
+  // A timeout can set the session offline before the read-back recovers it.
+  // Keep this dialog alive for the original user only, including during recovery.
+  async function invoke(operation: () => Promise<Reply<PersonalSettings>>) {
+    const reply = await operation()
+    if (!live.current) throw { code: 'closed' }
+    if (!reply.ok || pendingRecovery.current || current.current.snapshot.offline) {
+      const state = await window.ear.state()
+      if (!live.current) throw { code: 'closed' }
+      if (!state.ok || state.value.origin !== origin || state.value.user?.id !== user?.id) {
+        current.current.lock('无法核对当前账号，请重新登录。')
+        throw { code: 'session' }
+      }
+      pendingRecovery.current = state.value.offline
+      current.current.sync(state.value)
+    }
+    if (!reply.ok) {
+      if (reply.code === 'session' || reply.code === 'instance-mismatch')
+        current.current.lock(reply.error)
+      throw reply
+    }
+    return reply.value
+  }
+
   async function read(reason?: Reason) {
     setStep({ kind: 'reading' })
     try {
-      const data = await invoke(() => window.ear.appSettings(app.id, app.app_revision))
+      const data = await invoke(() =>
+        'app_revision' in target
+          ? window.ear.appSettings(target.id, target.app_revision)
+          : window.ear.processorSettings(target.id, target.version),
+      )
       if (!live.current) return
-      if (data.id !== app.id || (base && !sameSchema(base, data))) {
+      if (data.id !== target.id || (base && !sameSchema(base, data))) {
         setStep({ kind: 'locked', message: changed })
       } else if (reason) {
         setStep({ kind: 'compare', reason, latest: data })
@@ -196,7 +229,7 @@ export function AppSettings({ app, accountLabel, invoke, close }: Props) {
     }
   }
 
-  // One mount per account, app and contract. Skip the Strict Mode test mount.
+  // One mount per account, module and version. Skip the Strict Mode test mount.
   useLayoutEffect(() => {
     const node = dialog.current!
     live.current = true
@@ -216,14 +249,14 @@ export function AppSettings({ app, accountLabel, invoke, close }: Props) {
     if (!live.current || !canEdit || !base || !dirty || invalid || oversized) return
     setStep({ kind: 'saving' })
     try {
+      const change = { base_settings_revision: base.settings_revision, settings: values }
       const result = await invoke(() =>
-        window.ear.saveAppSettings(app.id, app.app_revision, {
-          base_settings_revision: base.settings_revision,
-          settings: values,
-        }),
+        'app_revision' in target
+          ? window.ear.saveAppSettings(target.id, target.app_revision, change)
+          : window.ear.saveProcessorSettings(target.id, target.version, change),
       )
       if (!live.current) return
-      if (!sameSchema(base, result)) {
+      if (result.id !== target.id || !sameSchema(base, result)) {
         setStep({ kind: 'locked', message: changed })
       } else if (
         !sameValues(result.settings, values) ||
@@ -269,7 +302,7 @@ export function AppSettings({ app, accountLabel, invoke, close }: Props) {
     <dialog
       className="personal-settings"
       ref={dialog}
-      aria-label="应用设置"
+      aria-label={title}
       onCancel={(e) => {
         e.preventDefault()
         if (discard) setDiscard(false)
@@ -278,14 +311,19 @@ export function AppSettings({ app, accountLabel, invoke, close }: Props) {
     >
       <div className="personal-heading">
         <div>
-          <h2>{app.name} · 应用设置</h2>
-          {accountLabel && <small>{accountLabel}</small>}
+          <h2>
+            {target.name} · {title}
+          </h2>
+          <small>
+            {user?.username} · {origin}
+          </small>
         </div>
         <button
           type="button"
           className="plain"
           disabled={discard || (busy && !!base)}
-          aria-label="关闭应用设置"
+          aria-label={`关闭${title}`}
+          title={`关闭${title}`}
           onClick={leave}
         >
           <Icon name="close" />

@@ -132,7 +132,8 @@ globalThis.fetch = async (url, init) => {
   if (init.method === 'PUT') {
     if (rejectFirst) {
       rejectFirst = false
-      return new Response(null, { status: 503 })
+      // Exercise manual retry. A 503 schedules an automatic retry instead.
+      return new Response(null, { status: 422 })
     }
     const meta = JSON.parse(init.body.get('metadata'))
     const file = init.body.get('file')

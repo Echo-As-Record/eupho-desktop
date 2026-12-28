@@ -16,9 +16,11 @@
 
 ## 阶段 7 界面与验收
 
-- [ ] [应用设置改用 WebView](DECISIONS.md#d011)：确认页面交付、隔离、通信和版本兼容后再迁移；当前表单仍在使用。
-- [ ] 与 Server 确认[处理器开关与应用内授权](ARCHITECTURE.md#处理器授权方案)：是否按处理器用单开关、如何呈现部分授权、应用内是账号授权入口还是独立权限，以及关闭对其他应用的影响。
-- [x] [自动处理](ARCHITECTURE.md#处理器授权方案)：逐项授权、扩权确认、处理器离线撤销。macOS [合成窗口流程](tests/e2e/apps.spec.ts)覆盖取消、冲突和提交后超时；[单测](tests/unit/processors.test.ts)验证异常声明、回执和会话变化。真实实例与 Windows 待验；处理器个人设置待跨端确认，未接入 WebView。
+- [x] 已配置 [0.2.0-beta.1 内测包](docs/packaging.md)：仅 `main` 收到推送且同一提交双平台检查通过后生成安装包，按提交 SHA 留存产物和校验和；PR、`dev`、标签和手动运行均不打包。设置 → 账号显示客户端版本，Actions 构建另显示运行编号和短提交号。
+- [ ] 确认 `main` 替换旧版多触发器工作流，实测 Actions 产物、校验和与双平台安装、升级、麦克风、钥匙串及卸载后资料保留。正式签名、公证另验。
+- [x] 2026-12-28 [D011 修订](DECISIONS.md#d011)：应用和处理器共用客户端个人设置表单；WebView 仅作为后续业务页方向，未实施。
+- [x] [自动处理](ARCHITECTURE.md#处理器授权方案)：账号级开关、单独确认扩权、处理器离线撤销，应用不能代改配置或授权。[单测](tests/unit/processors.test.ts)验证角色、版本、回执和会话变化。
+- [x] 2026-12-28 macOS arm64 / Electron 45.8.2 定向通过 8 条合成窗口流程，包括[授权前配置、冲突保留输入、撤权保留设置](tests/e2e/apps.spec.ts)、[手动重试并核对回执和队列](tests/e2e/library.spec.ts)、统一设置及 IPC。新改动的云端 CI、Windows 和真实处理器联调待验。
 - [x] [日常定向验证](CONTRIBUTING.md#日常验证)：合并重复建库、草稿写入、依赖边界与窗口启动；正式交付和双平台 CI 保留全检。
 - [x] [设置 → 外观](README.md#设置)可切换跟随系统、浅色与深色，由主进程在创建窗口前恢复本机选择。[窗口回归](tests/e2e/settings.spec.ts)覆盖键盘切换、重启、登录及恢复跟随系统；Windows 原生标题栏配色另验。
 - [x] [Eupho 标识](src/ui/public/eupho.svg)用于登录页与侧栏；收起按钮独立放在侧栏右上角，品牌行位于窗口控制区下方，最小宽度保留简称。macOS Dock 和 Windows 窗口使用配套图标；开发窗口验收与发行包验收分开。
@@ -37,7 +39,7 @@
 - [x] [主程序声明式应用](README.md#使用声明式应用)：`dev0-2` 模块发现、空权限添加、本人授权独立撤销、加密草稿和冲突恢复。`readonly_list` 的统计正文与授权流程仅在[合成窗口](tests/e2e/apps.spec.ts)验证，线上只验设置。
 - [x] 2026-12-26 macOS 26.7.3 arm64，Electron 45.8.2，独立用户目录，在 [20002 / Core 0.9.0](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-8064990988) 通过真实登录发现随手清单，零权限添加，空白日期新增两项、重排、保护本机草稿、保存一次、离开页面再打开，正文、顺序、条目 ID 一致，退出联调会话。未清理原件或文档。
 - [x] [手机端报告](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-8116851575)：在 Core 0.11.0 上，iPhone 与 macOS Desktop `17b479f` 的同账号、同日随手清单可双向读回。由手机端同学在两台设备上完成，不是当前 UI 分支复测。
-- [ ] 跨端真机仍需验证条目 ID、同日并发修改冲突、撤权锁定、多账号隔离与系统密钥跨重启恢复。[Core 0.13.0 新实例切换](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-8117868614)尚未部署到现有联调实例，须单独验收新旧实例隔离及手动确认流程。
+- [ ] 跨端真机仍需验证条目 ID、同日并发修改冲突、撤权锁定、多账号隔离与系统密钥跨重启恢复。[20003 / Core 0.15.0](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-8141425183) 已开放，仅 `dev0-2`，开通时无业务模块。仍默认连接 20002；待授权后另验新实例绑定、合成原件往返、旧待传项与草稿隔离，不自动迁移。两者均为测试环境。
 - [x] [布局回归](tests/e2e/layout.spec.ts)覆盖访客模式、登录、最小 800×640 窗口、采集设置、传输和服务器上的原始数据，以及浅色与深色显示。
 - [x] [设置对齐](https://github.com/eupho-project/eupho-desktop/pull/17#issuecomment-7978242909)：统一账号、本机读取、本地保存、接收方和这台电脑；[窗口回归](tests/e2e/settings.spec.ts)区分全局暂停与关闭自动上传，覆盖撤销编辑、快捷入口和换服确认。
 - [x] 2026-12-21 [Staging 应用重启验收](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-7905052155)：Desktop `c994a72` 与 Server `67e7841`，同账号前后独立下载的 5,777 字节合成文件、14 字段和回执一致，无补传。不涉及数据库重启或灾备恢复。

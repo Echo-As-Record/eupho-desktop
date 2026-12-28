@@ -79,6 +79,7 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
       'micStop',
       'micWrite',
       'onMicShutdown',
+      'processorSettings',
       'processors',
       'refresh',
       'register',
@@ -88,6 +89,7 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
       'rename',
       'save',
       'saveAppSettings',
+      'saveProcessorSettings',
       'select',
       'setPolicy',
       'setTheme',
@@ -103,6 +105,17 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
       ok: false,
       code: 'session',
     })
+    expect(
+      await page.evaluate(() => window.ear.processorSettings('demo.speech.main', '1.0.0')),
+    ).toMatchObject({ ok: false, code: 'session' })
+    expect(
+      await page.evaluate(() =>
+        window.ear.saveProcessorSettings('demo.speech.main', '1.0.0', {
+          base_settings_revision: 'a'.repeat(64),
+          settings: { threshold: 0.5 },
+        }),
+      ),
+    ).toMatchObject({ ok: false, code: 'session' })
     expect(await page.evaluate(() => window.ear.appsList())).toMatchObject({
       ok: false,
       code: 'session',

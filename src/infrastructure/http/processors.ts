@@ -80,6 +80,7 @@ export function processorGrant(m: Record<string, unknown>): ProcessorGrant {
 
 export function onlineProcessor(m: Record<string, unknown>): OnlineProcessor {
   check(m.role === 'processor' && typeof m.input_confirmation_required === 'boolean')
+  check(m.has_settings == null || typeof m.has_settings === 'boolean')
   const active = inputs(m.granted_inputs, true)
   check(m.input_confirmation_required || active.length > 0)
   check(Array.isArray(m.outputs))
@@ -93,6 +94,7 @@ export function onlineProcessor(m: Record<string, unknown>): OnlineProcessor {
     id: moduleId(m.id),
     name: label(m.name),
     version: identifier(m.version),
+    hasSettings: m.has_settings === true,
     description: m.description ? (project(() => label(m.description, 1024)) ?? '') : '',
     revision: revision(m.policy_revision),
     inputs: inputs(m.inputs),

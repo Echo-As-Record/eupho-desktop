@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { sameRules, type ProcessorAccess, type ProcessorAction } from '../contracts/processors'
+import {
+  sameRules,
+  type OnlineProcessor,
+  type ProcessorAccess,
+  type ProcessorAction,
+} from '../contracts/processors'
 import { Icon } from './Icon'
 import type { Session } from './useSession'
 
@@ -23,7 +28,13 @@ function status({ online, grant, invalid }: ProcessorAccess) {
   return grant ? '范围已变化' : '未授权'
 }
 
-export function ProcessorSettings({ session }: { session: Session }) {
+export function ProcessorSettings({
+  session,
+  configure,
+}: {
+  session: Session
+  configure: (processor: OnlineProcessor) => void
+}) {
   const { run, busy, feedback, snapshot } = session
   const [rows, setRows] = useState<ProcessorAccess[] | null>(null)
   const started = useRef(false)
@@ -72,7 +83,7 @@ export function ProcessorSettings({ session }: { session: Session }) {
         const confirmed =
           action === 'approve'
             ? current?.grant && current.online?.needsConfirmation === false
-            : !current?.grant
+            : !current?.grant && !current?.online?.active.length
         if (confirmed) feedback('', action === 'approve' ? '已允许自动处理' : '已撤销授权')
         else feedback('授权状态已变化，请核对最新范围。')
       },
@@ -107,18 +118,38 @@ export function ProcessorSettings({ session }: { session: Session }) {
             <div className="row">
               <div>
                 <b>{name}</b>
-                <small>{status(row)}</small>
+                <small id={`status-${id}`}>
+                  {status(row)}
+                  {grant && online?.needsConfirmation && (
+                    <button className="link" disabled={busy} onClick={() => change(row, 'approve')}>
+                      查看新范围
+                    </button>
+                  )}
+                </small>
               </div>
               <div className="processor-actions">
-                {grant && (
-                  <button className="quiet" disabled={busy} onClick={() => change(row, 'revoke')}>
-                    撤销授权
+                {online?.hasSettings && (
+                  <button
+                    className="plain"
+                    aria-label="处理器设置"
+                    title="处理器设置"
+                    disabled={busy}
+                    onClick={() => configure(online)}
+                  >
+                    <Icon name="gear" />
                   </button>
                 )}
-                {online?.needsConfirmation && (grant || !online.active.length) && (
-                  <button disabled={busy} onClick={() => change(row, 'approve')}>
-                    {grant ? '确认新范围' : '授权'}
-                  </button>
+                {(online || grant) && (
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label={name}
+                    aria-describedby={`status-${id}`}
+                    title={grant ? '撤销授权' : '允许自动处理'}
+                    checked={!!grant || !!online?.active.length}
+                    disabled={busy || (!grant && !!online?.active.length)}
+                    onChange={() => change(row, grant ? 'revoke' : 'approve')}
+                  />
                 )}
               </div>
             </div>

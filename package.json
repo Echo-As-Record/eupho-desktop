@@ -3,7 +3,7 @@
   "productName": "Eupho Desktop",
   "description": "Euphonium desktop client for audio capture, personal files and declarative apps.",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.2.0-beta.1",
   "main": "dist/shell/main/index.js",
   "engines": {
     "node": "^24.0.0 || ^26.0.0"
@@ -12,6 +12,7 @@
     "dev": "npm run build && npm start",
     "start": "electron .",
     "build": "tsc -p tsconfig.main.json && vite build",
+    "package:desktop": "npm run build && node scripts/package-desktop.mjs",
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.ui.json && tsc -p tsconfig.tools.json",
     "lint": "eslint . --max-warnings 0 && node scripts/boundaries.mjs",
     "format:check": "prettier --check .",
@@ -33,6 +34,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "electron": "45.8.2",
+    "electron-builder": "26.18.0",
     "eslint": "10.17.0",
     "prettier": "3.10.3",
     "typescript": "~6.0.0",

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CollectorSettings, Item, Policy } from '../contracts/desktop'
+import type { OnlineProcessor } from '../contracts/processors'
 import { Icon } from './Icon'
 import { Message } from './Connection'
 import { ProcessorSettings } from './ProcessorSettings'
@@ -7,6 +8,8 @@ import { bytes, PauseUploads } from './TransferCenter'
 import type { Session } from './useSession'
 import type { TransferView } from './useTransfers'
 import './settings.css'
+
+declare const __DESKTOP_VERSION__: string
 
 const groups = [
   { id: 'account', label: '账号', icon: 'person' },
@@ -25,6 +28,7 @@ type Props = {
   close: () => void
   login: () => void
   openServer: () => void
+  configureProcessor: (processor: OnlineProcessor) => void
 }
 
 const themes = [
@@ -132,6 +136,10 @@ function Account({
           更换服务器
         </button>
       </div>
+      <div className="setting-row">
+        <span>客户端版本</span>
+        <code>{__DESKTOP_VERSION__}</code>
+      </div>
       {switching ? (
         <div className="switch-warning">
           <p>切换会退出当前账号并暂停上传。文件和授权不会转到新服务器。</p>
@@ -157,7 +165,15 @@ function Account({
   )
 }
 
-export function SettingsDialog({ initial, session, view, close, login, openServer }: Props) {
+export function SettingsDialog({
+  initial,
+  session,
+  view,
+  close,
+  login,
+  openServer,
+  configureProcessor,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [group, setGroup] = useState(initial)
   const [discard, setDiscard] = useState<SettingsGroup | 'close' | null>(null)
@@ -296,6 +312,7 @@ export function SettingsDialog({ initial, session, view, close, login, openServe
                 <ProcessorSettings
                   key={JSON.stringify([snapshot.origin, snapshot.info.instance_id, user.id])}
                   session={session}
+                  configure={configureProcessor}
                 />
               ))}
             {group === 'account' && (

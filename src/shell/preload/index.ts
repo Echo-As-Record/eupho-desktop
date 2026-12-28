@@ -42,6 +42,9 @@ const bridge: DesktopBridge = {
   processors: () => ipcRenderer.invoke('ear:processors'),
   changeProcessor: (id, revision, action) =>
     ipcRenderer.invoke('ear:changeProcessor', id, revision, action),
+  processorSettings: (id, version) => ipcRenderer.invoke('ear:processorSettings', id, version),
+  saveProcessorSettings: (id, version, change) =>
+    ipcRenderer.invoke('ear:saveProcessorSettings', id, version, change),
   appsList: () => ipcRenderer.invoke('ear:appsList'),
   appOpen: (id) => ipcRenderer.invoke('ear:appOpen', id),
   appChange: (id, delivery, policy, action) =>

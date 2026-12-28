@@ -16,6 +16,7 @@ const daylistId = 'example.samples.daylist'
 const stats = '每日记录统计'
 const statsId = 'example.samples.record_count'
 const rehearsalId = 'demo.setlist.main'
+const processorId = 'demo.speech.main'
 const reportId = 'ear.daily_report.main'
 const day = '2026-12-21'
 
@@ -117,30 +118,69 @@ async function snapshot(page: Page, name: string) {
     })
 }
 
-test('处理器授权：取消、批准、扩权冲突重读、重新确认和离线撤销', async () => {
+test('处理器授权：设置独立于开关，取消、批准、扩权冲突、离线撤销后保留设置', async () => {
   await launch(async (page, app) => {
     const { button } = controls(page)
-    const panel = page.getByRole('dialog', { name: '设置' })
+    const panel = page.getByRole('dialog', { name: '设置', exact: true })
     const refresh = button('刷新处理器')
+    const toggle = panel.getByRole('switch', { name: '测试处理器', exact: true })
+    const expand = button('查看新范围')
+    const preferences = button('处理器设置')
+    const { dialog, field, action, save, commit, close } = settingsPanel(page, '处理器设置')
+    const language = field('转写语言')
+    const punctuation = field('自动添加标点')
+    const duration = field('最短语音时长（毫秒）')
+    const settingsWrite = `settings:PUT:${processorId}`
     const writes = async () =>
       (await events(app)).filter((e) => /^(processor|access|settings:PUT|revoke):/.test(e))
     await button('设置').click()
     await button('自动处理').click()
-    await expect(button('授权')).toBeEnabled()
+    await expect(toggle).toBeEnabled()
+    await expect(toggle).not.toBeChecked()
     await expect(panel).not.toContainText(daylist)
+    await arrange(app)
+    await preferences.click()
+    await expect(dialog).toContainText('测试处理器')
+    await language.selectOption({ label: '中文' })
+    await snapshot(page, 'processor-settings')
+    await commit()
+    await close()
+    await expect(toggle).not.toBeChecked()
+    expect(await writes()).toEqual([settingsWrite])
+    expect((await events(app)).some((event) => event.startsWith('dialog:'))).toBe(false)
+
     await arrange(app, [0, 1])
-    await button('授权').click()
-    await expect(button('授权')).toBeEnabled()
+    await toggle.click()
+    await expect(toggle).toBeEnabled()
+    await expect(toggle).not.toBeChecked()
     expect(await events(app)).toContainEqual(
       expect.stringMatching(/dialog:0:.*test_user.*demo\.speech\.main.*audio\/mp4/s),
     )
     expect(await writes()).toEqual([])
-    await button('授权').click()
-    await expect(button('撤销授权')).toBeEnabled()
+    await toggle.click()
+    await expect(toggle).toBeChecked()
     expect(await writes()).toEqual(['processor:PUT'])
+
+    await preferences.click()
+    await expect(language.locator('option:checked')).toHaveText('中文')
+    await expect(duration).toHaveValue('200')
+    await punctuation.uncheck()
+    await arrange(app, [], 'settings-conflict')
+    await save.click()
+    await expect(dialog.getByRole('alert')).toContainText('设置有更新')
+    await action('保留我的修改').click()
+    await expect(duration).toHaveValue('500')
+    await expect(punctuation).not.toBeChecked()
+    expect(await writes()).toEqual([settingsWrite])
+    await commit()
+    await close()
+    await expect(toggle).toBeChecked()
+    expect(await writes()).toEqual([settingsWrite, settingsWrite])
+
     await arrange(app, [], 'processor-expand')
     await refresh.click()
     await expect(panel).toContainText('部分已授权')
+    await expect(toggle).toBeChecked()
     await panel.getByText('处理范围', { exact: true }).click()
     const active = panel.getByText('当前可处理', { exact: true }).locator('..')
     await expect(active).toContainText('audio/mp4')
@@ -148,13 +188,14 @@ test('处理器授权：取消、批准、扩权冲突重读、重新确认和�
     await expect(panel).toContainText('audio/wav')
     await snapshot(page, 'processors')
     await arrange(app, [1], 'processor-conflict')
-    await button('确认新范围').click()
+    await expand.click()
     await expect(panel.getByRole('alert')).toBeVisible()
-    await expect(button('确认新范围')).toBeEnabled()
+    await expect(expand).toBeEnabled()
+    await expect(toggle).toBeChecked()
     expect(await writes()).toEqual(['processor:PUT'])
     expect(await events(app)).toContainEqual(expect.stringMatching(/dialog:1:扩大.*audio\/wav/s))
     await arrange(app, [1], 'processor-timeout')
-    await button('确认新范围').click()
+    await expand.click()
     await expect(panel.getByText('已授权', { exact: true })).toBeVisible()
     await expect(panel.getByRole('alert')).toContainText('已重新读取授权')
     expect(await events(app)).toContain('timeout:processor')
@@ -162,9 +203,22 @@ test('处理器授权：取消、批准、扩权冲突重读、重新确认和�
     await arrange(app, [1], 'processor-offline')
     await refresh.click()
     await expect(panel).toContainText('暂不在线 · 已授权')
-    await button('撤销授权').click()
+    await expect(preferences).toHaveCount(0)
+    const offline = panel.getByRole('switch', { name: processorId, exact: true })
+    await expect(offline).toBeChecked()
+    await offline.click()
     await expect(panel).toContainText('没有可用或已授权的处理器')
     expect(await writes()).toEqual(['processor:DELETE'])
+    await arrange(app)
+    await refresh.click()
+    await expect(toggle).toBeEnabled()
+    await expect(toggle).not.toBeChecked()
+    await preferences.click()
+    await expect(language.locator('option:checked')).toHaveText('中文')
+    await expect(duration).toHaveValue('500')
+    await expect(punctuation).not.toBeChecked()
+    await close()
+    expect(await writes()).toEqual([])
     expect(await page.evaluate(() => window.ear.transfers())).toMatchObject({
       ok: true,
       value: { jobs: [], policy: { auto: { microphone: false, 'file-import': false } } },
@@ -558,14 +612,14 @@ test('随手清单离线：从我的授权按撤销修订 DELETE，不再请求�
   })
 })
 
-function settingsPanel(page: Page) {
-  const dialog = page.getByRole('dialog', { name: '应用设置', exact: true })
+function settingsPanel(page: Page, title = '应用设置') {
+  const dialog = page.getByRole('dialog', { name: title, exact: true })
   const field = (title: string) => dialog.getByLabel(title, { exact: true })
   const action = (name: string) => dialog.getByRole('button', { name, exact: true })
   const save = action('保存设置')
   const byType = field('显示每种记录的条数')
   const close = async () => {
-    await action('关闭应用设置').click()
+    await action(`关闭${title}`).click()
     await expect(dialog).toBeHidden()
   }
   const commit = async () => {

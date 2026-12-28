@@ -14,6 +14,7 @@ const settingsPath = '/users/me/module-settings'
 const daylistId = 'example.samples.daylist'
 const statsId = 'example.samples.record_count'
 const rehearsalId = 'demo.setlist.main'
+const processorId = 'demo.speech.main'
 // Static JSON only. These are the unmodified source files, not installed applications:
 // https://github.com/Echo-As-Record/ear-package-template/blob/9ccaba5056e92d48428261c74e76233397280366/modules/daylist/page.json
 // https://github.com/Echo-As-Record/ear-package-template/blob/9ccaba5056e92d48428261c74e76233397280366/modules/record_count/page.json
@@ -21,6 +22,25 @@ const rehearsalId = 'demo.setlist.main'
 const preferences = new Map([
   // Same setting as modules/record_count/counts.py at the pinned template revision.
   [statsId, { by_type: { type: 'boolean', title: '显示每种记录的条数', default: false } }],
+  [
+    processorId,
+    {
+      language: {
+        type: 'string',
+        title: '转写语言',
+        enum: ['自动识别', '中文', '英文'],
+        default: '自动识别',
+      },
+      punctuation: { type: 'boolean', title: '自动添加标点', default: true },
+      minimum_duration_ms: {
+        type: 'integer',
+        title: '最短语音时长（毫秒）',
+        minimum: 0,
+        maximum: 5000,
+        default: 200,
+      },
+    },
+  ],
   // Separately exercise the remaining types on a synthetic app, not the official examples.
   [
     rehearsalId,
@@ -47,7 +67,8 @@ const preferences = new Map([
 ])
 const initialProcessor = {
   role: 'processor',
-  id: 'demo.speech.main',
+  id: processorId,
+  has_settings: true,
   name: '测试处理器',
   version: '0.2.0',
   inputs: [{ type: 'audio', unformatted: true, media_types: ['audio/mp4'] }],
@@ -167,8 +188,11 @@ export function createAppsFixture() {
     }
     if (driver.fault === 'settings-conflict') {
       driver.fault = ''
-      current.settings.heading = '另一设备'
-      current.settings.count = 9
+      if (id === processorId) current.settings.minimum_duration_ms = 500
+      else {
+        current.settings.heading = '另一设备'
+        current.settings.count = 9
+      }
       current.settings_revision = fingerprint('settings:' + next++)
     }
     if (body.base_settings_revision !== current.settings_revision) {
@@ -186,6 +210,7 @@ export function createAppsFixture() {
   }
 
   function online(entry) {
+    if (entry.id === processorId) return driver.fault !== 'processor-offline'
     return !(entry.id === daylistId && driver.fault.startsWith('offline'))
   }
   function grant(entry) {
@@ -387,7 +412,7 @@ export function createAppsFixture() {
           processor.policy_revision = fingerprint('expanded')
           processor.input_confirmation_required = true
         }
-        if (driver.fault !== 'processor-offline') entries.splice(1, 0, processor)
+        if (online(processor)) entries.splice(1, 0, processor)
         return Response.json({ modules: entries })
       }
       if (path === grantsPath && method === 'GET') {
@@ -442,6 +467,12 @@ export function createAppsFixture() {
           ? path.split('/').at(-1)
           : path.split('/')[2]
       const app = programs.find((p) => p.entry.id === id)
+      if (path === `${settingsPath}/${id}` && (app || id === processorId)) {
+        if (!online(app?.entry ?? processor)) return problem(503, 'service-unavailable')
+        assert.equal(url.search, '')
+        if (method === 'PUT') assert.equal(init.headers.get('content-type'), 'application/json')
+        return configure(id, method, body)
+      }
       if (!app) return problem(404, 'not-found')
       const { entry, variant, page } = app
       const base = `/modules/${entry.id}`
@@ -467,11 +498,6 @@ export function createAppsFixture() {
         return new Response(null, { status: 204 })
       }
       if (!online(entry)) return problem(503, 'service-unavailable')
-      if (path === `${settingsPath}/${id}`) {
-        assert.equal(url.search, '')
-        if (method === 'PUT') assert.equal(init.headers.get('content-type'), 'application/json')
-        return configure(id, method, body)
-      }
       if (path === `${grantsPath}/${id}` && method === 'PUT') return access(entry, body)
       if (!entry.enabled) return problem(403, 'module-disabled')
       if (path === `${base}/resources/${entry.app_revision}/${variant}` && method === 'GET') {

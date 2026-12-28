@@ -70,11 +70,17 @@ test('本机导入、详情及改名；取消后再转入，失败重试和本�
       value: { items: [], localItems: [{ displayName: '合成样本 A' }] },
     })
     await button('移入账号并上传').click()
-    await expect(button('重试上传')).toBeVisible()
     await expect(page.getByRole('alert')).toContainText('已转入账号')
+    // Wait for the job poll, not the transient pendingUpload-only view.
+    await expect(page.getByRole('article')).toContainText('需要处理')
+    await expect(button('重试上传')).toBeEnabled()
     await button('重试上传').click()
     await page.getByText(/上传详情/).click()
     await expect(button('重新上传')).toBeVisible()
+    expect(await page.evaluate(() => window.ear.transfers())).toMatchObject({
+      ok: true,
+      value: { jobs: [] },
+    })
     await expect(unlinked).toHaveCount(0)
     expect(await page.evaluate(() => window.ear.state())).toMatchObject({
       ok: true,
