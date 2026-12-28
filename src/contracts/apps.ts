@@ -1,4 +1,4 @@
-// Only the validated dated-list profile crosses the preload bridge. No service
+// Only validated summaries and dated-list views cross the desktop bridge. No service
 // addresses, credentials or renderer-supplied routes are part of the public API.
 export const appPermissions = [
   'records.read',
@@ -29,6 +29,8 @@ export type AppGrant = {
   granted_scopes: AppScope[]
 }
 export type AppSummary = AppGrant & {
+  webStatus?: 'default' | 'desktop' | 'incompatible' | 'unverified'
+  canGrantRecords?: boolean
   app_revision: string
   has_settings?: boolean
   name: string
@@ -36,6 +38,14 @@ export type AppSummary = AppGrant & {
   description: string | null
   egress_scopes: AppScope[]
 }
+export type WebApp = AppSummary & {
+  requested_permissions: AppPermission[]
+  entry: 'desktop' | 'default' | null
+  frontend: { runtime: string; size: number; sha256: string } | null
+  methods: string[]
+  needs: Record<string, AppNeeds>
+}
+export type AppListing = AppModule | WebApp
 export type AppModule = AppSummary & {
   requested_permissions: AppPermission[]
   ui: Record<string, { schema_version: number; requires: string[] }>
@@ -131,4 +141,4 @@ export type AppSnapshot = {
   draft: AppDraft | null
   pending: { request: AppRequest; time: number } | null
 }
-export type AppChange = 'add' | 'revoke'
+export type AppChange = 'add' | 'revoke' | 'allow-records'

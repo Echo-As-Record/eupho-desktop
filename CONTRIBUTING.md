@@ -30,6 +30,18 @@
 - 界面或窗口：产品代码有变化时先 `npm run build`，再选相关流程，例如 `npm run test:e2e -- tests/e2e/settings.spec.ts -g 统一设置`。只改测试且构建仍匹配时直接复用。
 - 跨层改动按影响补充类型、依赖和相关路径验证。优先复用合成样本，独立保留身份隔离、撤权和资料恢复等关键断言。定向结果不代表全量通过。
 
+## 主程序 WebView 回归
+
+真实联调与 Windows 安装包请按[首发验收单](docs/webview-acceptance.md)另行记录。以下窗口测试不接入真实 Core。
+
+先 `npm run build`，再运行 `npm run test:e2e -- tests/e2e/web.spec.ts`。空模板使用内置于测试的 300 字节固定向量。Records 不进产品包也不在 CI 下载：按 [Server 固定归档说明](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8147498204)从 `4337995c2a36fc5beda624fff8da92ab522969a9` 生成 ZIP，核对 21989 字节与摘要，放入 `.cache/05a554a26b066abdb8e5cb6be0b3899bd57596b65b428d1c8f91804657766c23.zip` 后再运行。缺包时两条 Records 流程跳过，不能报告通过。所有窗口测试使用独立用户目录和模拟 HTTP；真实联调需另行授权。
+
+二进制接收：构建后执行 `npm run test:e2e -- tests/e2e/web-binary.spec.ts` 和 `npx vitest run tests/unit/web-attachment.test.ts`。[独立测试入口](tests/fixtures/web-binary.mjs)使用正式窗口、preload、身份和 HTTP 适配器，仅在该进程注入合成包准入和模拟响应。不要给空模板或 Records 加测试导出，也不要修改产品准入。确认 [T07 固定 PNG](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/docs/proposals/webview.md#验收清单与待决项) 的摘要、1×1 解码和对象 URL 释放，空 Blob 和 10,000,000 字节边界、错摘要、并发、关窗、切号、授权修订变化及发送零调用。超时由单测控制截止信号，不是实网计时。
+
+T09：构建后运行 `npm run test:e2e -- tests/e2e/web.spec.ts tests/e2e/web-binary.spec.ts tests/e2e/microphone.spec.ts`。用 Electron `sendInputEvent` 触发宿主快捷键；取消 Playwright 默认浅色模拟后通过桌面设置切换主题，另用独立包在 `ready()` 前读取颜色。验证返回拦截、未保存时保留或放弃、主窗和客户端退出、打开新应用、退出账号、合成录音收尾。关闭确认使用响应替身；丢弃回执和模拟 `render-process-gone` 事件不等于真实卡死或崩溃。人工另验系统弹窗、真实中文输入法候选词、最大缩放布局、系统手势和异常退出，不用真实资料。
+
+T06、T10、T11：构建后运行 `npm run test:e2e -- tests/e2e/web-runtime.spec.ts`。[独立窗口回归](tests/e2e/web-runtime.spec.ts)在两个模拟实例、两个账号和两个应用间复用同一份 ZIP，核对每个新窗口的 localStorage、sessionStorage 与 IndexedDB。只尝试读取包内资源验证 `fetch` 被拒，不向公网发包；检查设备权限状态，不启用硬件。模拟写入已计数后回执流中断、复核失败、业务拒绝、乱序与旧页面迟到结果。另用[协议单测](tests/unit/web-attachment.test.ts)核对业务错误字段与 `202`。这些结果不能替代 Windows、独立 Core、系统网络行为及设备实测。
+
 ## 独立实验
 
 修改 [Preview 0.2](experiments/preview-02/README.md) 时，按其指南在独立目录准备依赖和固定的 Server 输入，再执行该目录的 `npm run check`。根目录检查不运行模拟服务，正式构建不依赖 Python 或实验包。不要提交模拟资料库、运行配置、上游副本或验收截图。
@@ -42,9 +54,9 @@
 
 [主程序应用回归](tests/e2e/apps.spec.ts)使用合成目录与四份声明，覆盖慢网登录、添加、只读列表、草稿、冲突、按需授权和离线模块撤权。[随手清单](tests/fixtures/apps/daylist.page.json)与[每日统计](tests/fixtures/apps/stats.page.json)保持上游原始字节，不参与格式化。配合[宿主测试](tests/unit/app-host.test.ts)、[绑定测试](tests/unit/app-binding.test.ts)、[网络测试](tests/unit/apps-http.test.ts)、[草稿测试](tests/unit/app-drafts.test.ts)与[文本渲染测试](tests/unit/app-markdown.test.ts)。不得在产品代码内嵌测试应用、模拟凭据或回环服务。真实联调另行取得授权后，用专用合成账号核对目录与契约，选择空白日期，验证手写、读回、另一端旧修订、拒绝额外授权及退出后隔离。区分原生确认替身与真实系统安全存储。
 
-协议升级不更换本机 `desktop-dev0-1` 资料根目录，不改变 SQLite v5。首次在线复核通过后绑定可提升为 `dev0-2`。旧客户端不识别新版绑定；回退前备份新资料和两个版本的加密草稿，再用升级前整套备份恢复，勿直接改写绑定或覆盖新稿。
+首次 Release 不以历史开发构建的兼容、迁移或回退为验收条件。以下备份说明仅供已有联调资料的开发者使用。协议协商不更换本机 `desktop-dev0-1` 资料根目录，不改变 SQLite v5。同一实例在线复核通过后优先使用 `dev0-3`，勿手工改写绑定或覆盖草稿。
 
-阶段 6.5 不变更 SQLite 版本。内测不指定正式地址、不继承其他环境的凭据，不对任何 `normal` 实例开放自动清理。[环境回归](tests/unit/environment.test.ts)只使用合成的正式目标。[存储恢复](tests/unit/storage-recovery.test.ts)覆盖只读、拒读、并发审计和旧操作日志；[策略联测](tests/unit/transfer-policy.test.ts)使用 SQLite、合成回执和回收替身。不要用真实资料制造故障。发布前另验应用身份、隔离目录、签名和迁移回滚。
+阶段 6.5 不变更 SQLite 版本。内测不指定正式地址、不继承其他环境的凭据，不对任何 `normal` 实例开放自动清理。[环境回归](tests/unit/environment.test.ts)只使用合成的正式目标。[存储恢复](tests/unit/storage-recovery.test.ts)覆盖只读、拒读、并发审计和旧操作日志；[策略联测](tests/unit/transfer-policy.test.ts)使用 SQLite、合成回执和回收替身。不要用真实资料制造故障。发布前另验应用身份、隔离目录和签名。
 
 升级本地联调库前，退出 Desktop 并备份整个 `userData/desktop-dev0-1` 目录（含 SQLite 文件、附属文件、录音暂存和分空间原件）。首次启动在事务内将重写版 v0–v4 索引升级至 v5，保留既有原件、回执、配置和密文；旧待传任务暂停，旧回执不回填本机确认时间。不要让旧程序打开已升级的库。若需回退，保留新目录另行备份，再配合旧程序恢复升级前的完整备份，不能只替换单个数据库文件。测试使用临时合成库，不要拿实际资料演练。
 
@@ -58,9 +70,11 @@
 
 正式提请合并或发布前集中执行 `npm run check`，同一版本不重复全检。执行 `git diff --check` 和 `git diff --cached --check`，核对文档链接；按 [PR 模板](.github/pull_request_template.md) 说明平台、检查结果与缺口。变更行为时同步说明和测试，长期取舍先由人确认并保留决策历史。至少一名非作者开发者审核。
 
-[GitHub Actions](.github/workflows/desktop.yml) 在 macOS 与 Windows 分别执行干净安装和工程检查。窗口测试使用独立入口替换文件选择与网络，覆盖真实渲染、IPC、SQLite、M4A 解析、登录失败、登录、上传、重传和退出。CI 不使用公网账号。真实联调按 [README](README.md) 单独进行。只用合成数据，禁止提交真实录音、账号凭据、证书或测试用户目录。
+[Windows](.github/workflows/desktop.yml) 和 [macOS](.github/workflows/desktop-macos.yml) 在独立的 GitHub Actions 工作流中分别执行干净安装和工程检查。窗口测试使用独立入口替换文件选择与网络，覆盖真实渲染、IPC、SQLite、M4A 解析、登录失败、登录、上传、重传和退出。CI 不使用公网账号。真实联调按 [README](README.md) 单独进行。只用合成数据，禁止提交真实录音、账号凭据、证书或测试用户目录。
 
-**安装包仅在 `main` 更新时构建。** 只允许 `push` 到 `refs/heads/main`（包括合并 PR 后的推送），且须等待该提交的双平台检查通过。功能分支、`dev`、PR、独立手动检查和推送标签均不打包。若运行器不可用或上传失败，优先在原 `main` 推送上重跑失败任务；按运行 ID、提交 SHA 和目标平台只补缺失产物，不覆盖已有包。检查中的 `npm run build` 只编译程序。打标签和创建 Release 复用已验收的安装包与校验和。详见[内测包下载与验收](docs/packaging.md)。
+**安装包仅针对 `main` 更新构建。** `push` 到 `refs/heads/main` 后，Windows 检查通过即可打 Windows x64 包，不等待 macOS。重跑原推送只补缺失的 Windows 包；macOS arm64 由本机在同一 SHA 的干净工作目录中全检并打包。功能分支、`dev`、PR、独立手动检查和推送标签均不打包。检查中的 `npm run build` 只编译程序。
+
+**构建不等于发行。** [WebView 发行前验收](ROADMAP.md#webview-发行前验收)完成前，不打发行标签，不创建 Release 或 Pre-release。通过人工复核后，复用[已验收的安装包和校验和](docs/packaging.md)。
 
 阶段 3 的 [Electron 会话测试](tests/e2e/identity.spec.ts)复用同一临时配置重启多个进程，覆盖换服、恢复、远端撤销、离线和本机退出。开发机默认替换密钥提供方，避免请求个人钥匙串权限。托管 CI 使用 Electron 的系统后端和合成凭据。人工验证时只用独立测试配置和测试账号，不将凭据、数据库或截图中的私人信息附在 PR 中。
 

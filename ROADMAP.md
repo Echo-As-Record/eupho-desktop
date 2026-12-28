@@ -1,6 +1,6 @@
 # Eupho Desktop 路线图
 
-**阶段 7：初版桌面界面已实现，发行与整体验收仍在进行。** 已分别验证客户端重启和 Staging 应用重启后的合成原件取回；手机端已提交合成样本跨设备取回结果。
+**阶段 8：WebView 已接入主程序，正在验收。** 这是第一次 Release，不要求兼容此前的开发构建。WebView 验收未完成前不发版（含预发布版）。
 
 | 阶段 | 进度 | 进入下一阶段前需要证明 |
 | --- | --- | --- |
@@ -13,13 +13,38 @@
 | 6 传输 | 已实现，真实 M4A 往返通过 | 见下方验证范围 |
 | 6.5 可靠性 | 客户端实现和合成回归已完成 | `dev0-2` 与过渡通道 `dev0-1` 仅供开发，正式 `/api/v1` 未发布；生产服务与保留保障仍见[服务端 #115](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-7861159894) |
 | 7 界面与验收 | 初版工作台已实现 | 按[首版交付条件](README.md#首版交付条件打通原始数据链路)完成双平台验证，区分模拟和真实实例证据 |
+| 8 WebView 业务页 | 固定模板与 Records 已在 macOS 主程序运行，服务端为模拟 | 通过[发行前验收](#webview-发行前验收) |
+
+## WebView 发行前验收
+
+首发依据 [Server #168 的 dev0-3 / App 3.0](https://github.com/eupho-project/eupho-server/blob/c8491b8da8374ab55ebd96b7c62a3a9d4b1326c9/docs/proposals/webview.md#验收清单与待决项)，不把 T12 旧客户端兼容、旧环境部署或跨版本升级作为 Desktop 首发条件。仍须保护本机原件和待传任务，不跨实例补传或复用授权。
+
+2026-12-28 本地全检（macOS arm64 / Node 26.5.0 / Electron 45.8.2）：`npm run check` 通过，636 项单测、43 条窗口流程（含 17 条 WebView 流程，无跳过）。使用模拟 HTTP 和账号，不代表真实 Core 联调、Windows 或安装包验收通过。
+
+- [x] [主程序窗口](tests/e2e/web.spec.ts)加载[固定前端包](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8147498204)：空模板只发一次 `ready()`，错摘要拒绝启动；Records 未授权时零业务请求，主动授权后首次查询、翻页和按日查询通过，撤权关窗。
+- [x] [协议协商](tests/unit/http.test.ts)、[入口和导出校验](tests/unit/web-apps.test.ts)、[ZIP 校验](tests/unit/web-bundle.test.ts)及 [dev0-3 目录故障下的原件往返](tests/e2e/identity.spec.ts)。
+- [x] [T05 个人授权回归](tests/e2e/web.spec.ts)：取消移除、授权或撤权保留原窗口；目录暂时不可用时仍能从个人授权识别移除或权限缩减。手动刷新清除旧提示。[宿主单测](tests/unit/app-host.test.ts)核对确认后先失效再发请求，不依赖回执。
+- [x] [正式 Bridge 接收回归](tests/e2e/web-binary.spec.ts)（独立合成应用）：69 字节 PNG 摘要、1×1 解码、释放对象 URL、空 Blob 和 10,000,000 字节交付通过。错摘要拒收；关窗取消，切号或授权修订变化销毁旧窗；并发第二份附件和发送均零转发。[接收单测](tests/unit/web-attachment.test.ts)另验截断、超量、错误头、超时与不重放。
+- [x] [T09 窗口回归](tests/e2e/web.spec.ts)：首屏变量、深浅主题切换、中文文本插入、缩放与复位、内部返回、未保存确认、主窗关闭、退出和替换应用通过。模拟回执丢失与渲染进程丢失，验证强退和重开；[合成录音关闭收尾](tests/e2e/microphone.spec.ts)通过。系统确认框使用替身。
+- [x] [T06、T10 隔离回归](tests/e2e/web-runtime.spec.ts)：两模拟实例 × 两账号 × 两应用共用同一归档，8 种组合及切回原组合均不继承临时存储。检查主帧连接限制、WebRTC 入口与 UDP 策略、设备权限、弹窗和子帧未直接注入 Bridge；未访问外网或真实设备。
+- [x] [T11 故障回归](tests/e2e/web-runtime.spec.ts)：模拟写入后回执流中断及后置复核失败，均报告结果未知且未重放。验证 JSON 与 Blob 的业务拒绝、授权变化时不交付、乱序对应原调用、旧页迟到响应失效及 [422 来源与 202 受理](tests/unit/web-attachment.test.ts)。
+- [x] [T06 目录与重装回归](tests/e2e/web.spec.ts)：同修订换包、撤权、卸载刷新关窗；同 ID 重装拒绝旧修订并重新下载。下载中修订变化不启动，目录与服务失败可手动刷新，不兼容页面仍可管理授权。
+
+仍须按[独立 Core 与 Windows 实机验收单](docs/webview-acceptance.md)确认以下项目，不能用[独立实验](experiments/webview-bridge/README.md)代替：
+
+- [ ] **契约与前端包（T03、T04）。** 固定联调的 `dev0-3`、`eupho.app` 3.0、模板及 Records 修订。主程序按平台和版本选择受审 ZIP，核对来源、大小、SHA-256、入口与解压路径；损坏、越界和超限时拒绝加载，不静默降级。
+- [ ] **宿主和权限（T05、T06、T10）。** 在目标平台复验临时分区、主帧 Bridge、身份、授权和导出方法。核实实际网络、WebRTC、设备与令牌隔离，更新、重装或切号后重新核对来源，旧页面和在途结果失效。
+- [ ] **交付与交互（T07–T09、T11）。** 在 Windows 和独立 Core 环境复验附件接收、异常与取消；首版只接收，发送必须零转发。双平台人工核对主题、大字布局、中文输入法、返回、原生确认和真实卡死强退；断线或乱序时不重放结果未知的写入。
+- [ ] **空模板与 Records（T01、T02）。** 空模板只启动到 `ready()`，不试调业务方法、不请求数据权限。Records 拒绝授权时不展示记录，获准后能按日倒序分页和刷新，撤权或切号立即清屏。
+- [ ] **人工发行复核。** 在发行 PR 记录候选提交、服务及应用版本、各拟发布平台的真机结果与[安装包校验和](docs/packaging.md#下载与校验)。确认上述项目和原件链路通过后，才打发行标签、创建 Release 或 Pre-release。
 
 ## 阶段 7 界面与验收
 
-- [x] 已配置 [0.2.0-beta.1 内测包](docs/packaging.md)：仅 `main` 收到推送且同一提交双平台检查通过后生成安装包，按提交 SHA 留存产物和校验和；PR、`dev`、标签和独立手动检查均不打包。设置 → 账号显示客户端版本，Actions 构建另显示运行编号和短提交号。
+- [x] [0.2.0-beta.1 内部验收包](docs/packaging.md)配置：仅 `main` 更新且同一提交的 Windows 检查通过后，Actions 自动打 Windows x64。macOS 云端测试独立运行，不阻塞 Windows；Mac arm64 在本机全检后打包。PR、`dev`、标签和独立手动检查均不打包。
 - [x] [PR #20](https://github.com/eupho-project/eupho-desktop/pull/20) 已替换 `main` 旧工作流。2026-12-28 [首次推送](https://github.com/eupho-project/eupho-desktop/actions/runs/52252474262) Windows 检查通过，macOS 因无运行器被取消，未打包。已调整重跑规则：原 `main` 推送检查通过后按平台补缺，不覆盖已有产物。
-- [ ] 新规则合入后实测 Actions 首次打包、重跑复用及校验和；另验双平台安装、升级、麦克风、钥匙串、卸载后资料保留、正式签名和公证。
-- [x] 2026-12-28 [D011 修订](DECISIONS.md#d011)：应用和处理器共用客户端个人设置表单；WebView 仅作为后续业务页方向，未实施。
+- [ ] [PR #22](https://github.com/eupho-project/eupho-desktop/pull/22) 合入重跑补包规则，[原 main 运行](https://github.com/eupho-project/eupho-desktop/actions/runs/52263072786)重试后 Windows 通过、Mac 无运行器，未生成安装包。独立工作流合入后另验双端产物、Windows 补包、校验和、首次安装、麦克风、钥匙串、卸载后资料保留、正式签名和公证。
+- [x] 2026-12-28 [WebView 独立实验](experiments/webview-bridge/README.md)：macOS 合成 PNG、空 Blob、拒绝交付、内存分区及主题切换通过。主程序附件接收另见[阶段 8](#webview-发行前验收)。
+- [x] 2026-12-28 [D011 修订](DECISIONS.md#d011)：应用和处理器共用客户端个人设置表单；WebView 只用于应用业务页，列入阶段 8。
 - [x] [自动处理](ARCHITECTURE.md#处理器授权方案)：账号级开关、单独确认扩权、处理器离线撤销，应用不能代改配置或授权。[单测](tests/unit/processors.test.ts)验证角色、版本、回执和会话变化。
 - [x] 2026-12-28 macOS arm64 / Electron 45.8.2 干净副本通过 561 项单测和 25 条合成窗口流程，包括[授权前配置、冲突保留输入、撤权保留设置](tests/e2e/apps.spec.ts)、[手动重试并核对回执和队列](tests/e2e/library.spec.ts)、统一设置及 IPC。[PR #18 双平台检查](https://github.com/eupho-project/eupho-desktop/actions/runs/52249219586)通过；真实处理器联调待验。
 - [x] [日常定向验证](CONTRIBUTING.md#日常验证)：合并重复建库、草稿写入、依赖边界与窗口启动；正式交付和双平台 CI 保留全检。
@@ -45,7 +70,7 @@
 - [x] [设置对齐](https://github.com/eupho-project/eupho-desktop/pull/17#issuecomment-7978242909)：统一账号、本机读取、本地保存、接收方和这台电脑；[窗口回归](tests/e2e/settings.spec.ts)区分全局暂停与关闭自动上传，覆盖撤销编辑、快捷入口和换服确认。
 - [x] 2026-12-21 [Staging 应用重启验收](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-7905052155)：Desktop `c994a72` 与 Server `67e7841`，同账号前后独立下载的 5,777 字节合成文件、14 字段和回执一致，无补传。不涉及数据库重启或灾备恢复。
 - [x] [EarRecorder #30 合成样本补验](https://github.com/eupho-project/EarRecorder/issues/30#issuecomment-7984969322)：手机端同学操作 iPhone 15 Build 184 与 macOS Desktop `dfd7b1a`。全部 45 页内目标唯一、14 字段与回执一致、下载逐字节相同，Desktop 只读。[技术验收通过](https://github.com/eupho-project/EarRecorder/issues/30#issuecomment-8016820040)，复用已有账号，不含专用账号隔离验收。
-- [ ] 正式发行配置、安装和升级、Windows 真实联调、真实设备及异常网络验收。界面就绪不等于可正式发布。
+- [ ] 正式发行配置、首次安装、Windows 真实联调、真实设备及异常网络验收。界面就绪不等于可正式发布。
 
 历史实验：[D010](DECISIONS.md#d010) 的 [Preview 0.2 模块](experiments/preview-02/README.md)已完成早期两应用[验证与反馈](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-7979340620)。现在主程序按[联调类型快照](CONTRIBUTING.md#更新类型快照)和实际目录加载应用，旧日报不再是线上联调目标。
 

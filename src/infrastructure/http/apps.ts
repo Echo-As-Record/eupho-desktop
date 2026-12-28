@@ -10,6 +10,7 @@ import {
   type AppPolicy,
   type AppScope,
   type AppSlot,
+  type AppSummary,
 } from '../../contracts/apps'
 import type { components } from '../../contracts/api.generated'
 import { ApiError } from './errors'
@@ -35,11 +36,11 @@ const reserved = new Set([
 ])
 const uuid7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
-function check(condition: unknown): asserts condition {
+export function check(condition: unknown): asserts condition {
   if (!condition) throw new ApiError('应用数据与当前安装或接口约定不匹配。', false, 'integrity')
 }
 
-function object(value: unknown): Record<string, unknown> {
+export function object(value: unknown): Record<string, unknown> {
   check(
     value &&
       typeof value === 'object' &&
@@ -60,7 +61,7 @@ function text(value: unknown, max = 128): string {
   return value
 }
 
-function member(value: unknown): string {
+export function member(value: unknown): string {
   const name = text(value, 64)
   check(!unsafe.has(name) && /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(name))
   return name
@@ -132,6 +133,18 @@ function optional(obj: Record<string, unknown>, key: string) {
   return Object.hasOwn(obj, key) ? obj[key] : []
 }
 
+export function appNeeds(
+  value: unknown,
+  requested: AppPermission[],
+  available: string[],
+): AppNeeds {
+  const n = object(value),
+    caps = permissions(optional(n, 'permissions')),
+    ids = scopeIds(optional(n, 'scope_ids'))
+  checkGrants(caps, ids, requested, available)
+  return { permissions: caps, scope_ids: ids }
+}
+
 function exportsOf(value: unknown, requested: AppPermission[], scopeIDs: string[]): AppExport[] {
   check(Array.isArray(value) && value.length > 0)
   const seen = new Set<string>()
@@ -154,11 +167,7 @@ function exportsOf(value: unknown, requested: AppPermission[], scopeIDs: string[
     for (const method of methods) {
       mapped[method] = choice(bindings[method], slots)
       if (!Object.hasOwn(declared, method)) continue
-      const n = object(declared[method]),
-        caps = permissions(optional(n, 'permissions')),
-        ids = scopeIds(optional(n, 'scope_ids'))
-      checkGrants(caps, ids, requested, scopeIDs)
-      needs[method] = { permissions: caps, scope_ids: ids }
+      needs[method] = appNeeds(declared[method], requested, scopeIDs)
     }
     return { service, version: ver, methods, slots: mapped, needs }
   })
@@ -207,11 +216,12 @@ function appGrant(m: Record<string, unknown>): AppGrant {
   } satisfies components['schemas']['AppGrant']
 }
 
-function appModule(m: Record<string, unknown>): AppModule {
+type AppDeclaration = AppSummary & { requested_permissions: AppPermission[] }
+
+export function appDeclaration(m: Record<string, unknown>): AppDeclaration {
   const grant = appGrant(m)
   const requested = permissions(m.requested_permissions)
-  const egress = scopes(m.egress_scopes),
-    available = egress.map((s) => s.id)
+  const egress = scopes(m.egress_scopes)
   check(
     subset(grant.granted_permissions, requested) &&
       grant.granted_scopes.every((s) => matchesScope(s, egress)),
@@ -220,13 +230,6 @@ function appModule(m: Record<string, unknown>): AppModule {
   // Settings are an online capability, not an authorization. Old directories
   // omit this flag. Only an explicit true may advertise the settings form.
   check(m.has_settings == null || typeof m.has_settings === 'boolean')
-  const ui: AppModule['ui'] = {}
-  for (const [variant, spec] of Object.entries(object(m.ui))) {
-    const parsed = object(spec)
-    check(parsed.schema_version === 1)
-    ui[member(variant)] = { schema_version: 1, requires: unique(parsed.requires, member) }
-  }
-  check(Object.keys(ui).length)
   // No unknown response fields (including names of tokens, users or routes)
   // become part of the host's directory or authorization decisions.
   return {
@@ -238,8 +241,26 @@ function appModule(m: Record<string, unknown>): AppModule {
     app_revision: revision(m.app_revision),
     requested_permissions: requested,
     egress_scopes: egress,
+  }
+}
+
+function appModule(m: Record<string, unknown>): AppModule {
+  const app = appDeclaration(m)
+  const ui: AppModule['ui'] = {}
+  for (const [variant, spec] of Object.entries(object(m.ui))) {
+    const parsed = object(spec)
+    check(parsed.schema_version === 1)
+    ui[member(variant)] = { schema_version: 1, requires: unique(parsed.requires, member) }
+  }
+  check(Object.keys(ui).length)
+  return {
+    ...app,
     ui,
-    exports: exportsOf(m.exports, requested, available),
+    exports: exportsOf(
+      m.exports,
+      app.requested_permissions,
+      app.egress_scopes.map((s) => s.id),
+    ),
   }
 }
 
@@ -266,7 +287,7 @@ export const appDirectory = (data: Record<string, unknown>) =>
 export const appGrants = (data: Record<string, unknown>) =>
   selectModules(data.grants, 'app', appGrant)
 
-export function accessBody(app: AppModule, input: AppPolicy) {
+export function accessBody(app: AppDeclaration, input: AppPolicy) {
   const p = object(input),
     granted = permissions(p.granted_permissions),
     ids = scopeIds(p.granted_scope_ids)
@@ -295,7 +316,10 @@ export function accessBody(app: AppModule, input: AppPolicy) {
 }
 
 export function accessResult(value: unknown, app: AppModule, policy: AppPolicy) {
-  const result = appModule(object(value))
+  return verifyAccess(appModule(object(value)), app, policy)
+}
+
+export function verifyAccess<T extends AppDeclaration>(result: T, app: T, policy: AppPolicy): T {
   check(
     result.id === app.id &&
       result.app_revision === app.app_revision &&

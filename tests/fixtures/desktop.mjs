@@ -8,6 +8,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { TEST_INSTANCE, TEST_ORIGIN } from '../../dist/contracts/desktop.js'
 import { createAppsFixture } from './apps.mjs'
+import { webFixture } from './web.mjs'
 const { Response } = globalThis
 const user = { id: 1, username: 'test_user', display_name: 'Test', is_admin: false }
 const token = 'synthetic-session'
@@ -26,7 +27,8 @@ let remote
 let bytes
 const transferTest = process.env.EAR_FAKE_STATE === 'transfer'
 const legacyAlt = process.env.EAR_FAKE_STATE === 'legacy-alt'
-const apps = process.env.EAR_FAKE_STATE === 'apps' ? createAppsFixture() : null
+const web = process.env.EAR_FAKE_STATE === 'web'
+const apps = web ? webFixture() : process.env.EAR_FAKE_STATE === 'apps' ? createAppsFixture() : null
 dialog.showSaveDialog = async () => ({
   canceled: false,
   filePath: path.join(app.getPath('userData'), 'verified.m4a'),
@@ -62,7 +64,14 @@ globalThis.fetch = async (url, init) => {
   const origin = new URL(url).origin
   if (![TEST_ORIGIN, alt].includes(origin)) throw new Error('Unexpected origin')
   const legacy = legacyAlt && origin === alt
-  const versions = legacy ? ['dev0-1'] : apps || transferTest ? ['dev0-2', 'dev0-1'] : ['dev0-2']
+  const versions =
+    web || process.env.EAR_FAKE_STATE === 'retired-catalog'
+      ? ['dev0-3']
+      : legacy
+        ? ['dev0-1']
+        : apps || transferTest
+          ? ['dev0-2', 'dev0-1']
+          : ['dev0-2']
   const prefix = origin + '/api/' + versions[0]
   if (apps && verified && url === origin + '/info' && rechecks++ < 2)
     await new Promise((resolve) => globalThis.setTimeout(resolve, 180))
@@ -113,6 +122,12 @@ globalThis.fetch = async (url, init) => {
     throw new Error('Legacy target only supports basic resources')
   if (apps && !url.startsWith(prefix + '/raw-data?'))
     return apps.respond(url.slice(prefix.length), init)
+  if (
+    process.env.EAR_FAKE_STATE === 'retired-catalog' &&
+    init.method === 'GET' &&
+    (url === prefix + '/modules' || url === prefix + '/users/me/module-grants')
+  )
+    return new Response(null, { status: 404 })
   if (url === prefix + '/modules' && init.method === 'GET') return Response.json({ modules: [] })
   if (url === prefix + '/users/me/module-grants' && init.method === 'GET')
     return Response.json({ grants: [] })

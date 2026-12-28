@@ -13,7 +13,7 @@ Eupho Desktop 更名保留 [原有内部配置根目录](src/shell/main/environm
 ### 单账号及可信目标
 
 - 未登录时 `discover` 对规范化 HTTPS 来源匿名读取 `/info`，`configure` 只接受上次预览的来源和 ID，重新核对后才保存绑定。不同来源复用同一实例 ID 时拒绝绑定，防止本地资料被冒领。此限制不改变服务端的实例身份语义。首次绑定依赖用户核对管理员提供的地址和 ID。
-- 协商优先 `dev0-2`。已绑定的旧 HTTPS 实例仅在同来源、同实例的正常 `/info` 明确声明新版后单向升级并持久化，不因请求出错而回退。仅有 `dev0-1` 时保留账号与原件路径，不发出应用请求。已登录时复核中的状态快照保留上次验证的显示信息，业务调用仍等待本次实例及用户校验，避免同步轮询短暂隐藏应用入口。
+- 协商优先 `dev0-3`。仅在同来源、同实例的正常 `/info` 明确声明新版后单向升级并持久化，不因请求出错而回退。既有开发实例仍按实际绑定访问，`dev0-2` 使用声明式页面，`dev0-1` 不发出应用请求。已登录时复核中的状态快照保留上次验证的显示信息，业务调用仍等待本次实例及用户校验，避免同步轮询短暂隐藏应用入口。
 - `register` 在已协商版本下调用 `POST /auth/register`，只接受普通用户 `201`；不自动登录，不自动重试。密码登录后复核 `/users/me`，记住登录失败时明确提示仅本次有效。受保护请求的 `401 unauthorized` 与 `401 invalid-credentials` 区分处理。
 - `state` 首次读取触发一次恢复。已验证会话在 UI 空闲时在线每 5 分钟、离线每分钟及收到联网事件时复核；可手动 `refresh`。主进程在访问资料和提交异步结果前核对身份，界面到期定时锁定。过期、撤销、目标不符或恢复时非网络错误不授予离线访问。远端退出 `204` 或明确的失效凭据完成退出；其他失败需用户确认仅本地退出。关闭窗口释放内存而不主动撤销远端会话。
 
@@ -42,7 +42,25 @@ Eupho Desktop 更名保留 [原有内部配置根目录](src/shell/main/environm
 
 Electron 宿主组装模块并校验 IPC；React 展示状态并发出操作意图。业务模块通过公开能力接口协作，文件系统、SQLite、HTTP、系统凭据和原生采集由适配器实现。Capture 和 Transfer 都可使用 Raw Data，但 Raw Data 不调用 Transfer，保存成功本身不触发上传授权。
 
+### WebView 应用宿主
+
+首发业务页按 [Core 0.16.0 开发契约](https://github.com/eupho-project/eupho-server/blob/c8491b8da8374ab55ebd96b7c62a3a9d4b1326c9/API-Standard.md)实现。`dev0-3` 目录使用[独立解析器](src/infrastructure/http/web-apps.ts)，不把新版调用发到旧槽位。启用、设置、授权分开；读取全部记录须从桌面目录主动确认，网页不能更改授权。
+
+- [准入](src/modules/apps/web.ts)绑定固定模块 ID、导出方法、权限、字节数与已核对的 ZIP 摘要。先选 `desktop`，未提供才选 `default`，只支持 Runtime 1.0。服务端返回的摘要不能单独授权执行。
+- 目录摘要由宿主投影已核验入口或不可用原因。刷新只对请求开始时的窗口生效；应用消失、停用、准入失败、入口、版本、修订或已授权限变化即关窗。启动和业务调用不信任 UI 摘要，另取目录核验。重装不复用旧包或旧存储；若服务端前后返回完全相同的声明且未观察到卸载，客户端不能单凭目录识别重装。
+- 取消移除或授权变更本身不销毁页面。用户确认并通过会话复核后，在发送变更前使旧窗口失效，不依赖写入回执。个人授权列表独立复核已打开页面：缺项、停用或已批准上限不再覆盖页面权限时关闭，即使在线目录暂时不可用；不拿个人撤销修订与在线策略修订比较。
+- [网络适配](src/infrastructure/http/index.ts)校验附件响应及实际长度；[内存解包](src/infrastructure/web-bundle/index.ts)核对 SHA-256、ZIP32 目录、路径、文件类型、CRC 及实际解压大小，不落盘。仅 Store / Deflate，包与单文件各 32 MiB、总计 128 MiB、4096 项。全包通过并复核资格后才启动。
+- [独立窗口](src/shell/main/web-window.ts)一次只显示一个应用。每次新建临时分区，只服务已验证资源，拒绝外部导航、弹窗、设备权限与下载。使用沙箱和专用 [preload](src/shell/preload/web.ts)，不暴露桌面 `window.ear`。首次显示等待 `ready()`，不试调方法。
+- 分区不持久化，也不与主窗口共享；同一实例、账号、模块重开同样不继承存储。CSP 禁用连接、子帧及 Worker；权限策略和会话处理器拒绝设备、位置和屏幕共享。业务主帧在应用脚本之前禁用 `RTCPeerConnection`、其 WebKit 别名和 `WebTransport`，窗口同时限制非代理 UDP。这是针对受审应用的多层限制，不是系统级断网保证。子帧不直接注入 Bridge；同源内容仍按应用自身代码对待。
+- Bridge 支持 `ready()`、JSON 调用、Blob 接收、临时存储标识和主题事件。调用前后复核会话、启用状态、契约与授权修订。生产准入仍只有空模板和 Records，唯一业务方法是授权后的 `browse`，二者均未增加附件方法。未实现远端撤权实时推送、持久分区或崩溃后草稿恢复，不能用现有隔离措施推断任意第三方脚本均可安全运行。
+- [业务错误](src/infrastructure/http/web-apps.ts)仅接受 `dev0-3` 应用调用的 `422 application/problem+json`，要求正文状态一致、完整 `type` 为 `https://example.com/problems/app-error` 且符合 [Core AppFailure](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/src/eupho_core/modules/models.py)。像成功结果一样复核资格后，仅向调用页投影 `source: 'app'`、`code`、`message` 和可选 `details`。其他错误属平台；业务数据不能发起授权或重试。调用前拒绝和明确的参数校验错误可标为 `not_started`；交付后断流、无法辨别的 422 或复核失败不推断未执行，不自动重放。JSON `202` 原样交付业务对象，只表示已受理，附件仍限 `200`。
+- [页面生命周期](src/shell/main/web-lifecycle.ts)按 [W5](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/docs/proposals/webview.md#w5-javascript-bridge)区分返回、正常关闭和失效。主帧 `setTitle` 只能追加受限副标题，`setDirty` 是窗口级提示，不代表已保存。`backrequest` 同步取消表示页面已处理；否则进入正常关闭。业务窗、主窗、退出客户端和替换应用共用关闭确认。`beforeclose` 不可取消；各事件分别最多等待 750 ms（桌面端策略），只接收本窗口当前序号的回执。关闭未响应或有未保存标记时由宿主确认，默认保留页面。确认后才继续主窗的录音收尾。退出账号、切号、撤权、目录刷新发现修订变化或渲染进程丢失时直接销毁、取消在途接收，不等待事件、不重放。
+- 沙箱 preload 在应用脚本前注入 `--eupho-*` 和 `color-scheme`，按系统媒体查询切换，`themechange` 不重载页面。宿主处理 80%–200% 窗口缩放，跳过输入法组合按键，macOS 保留 Option + 方向键编辑文本。
+- `call(method, args, {responseType: 'blob'})` 使用 JSON 信封（含 `response_type: "binary"` 共限 256 KiB）。页面最多 4 个在途调用，其中最多 1 个附件，附件调用设 30 秒截止信号。指定 `body` 即拒绝，不转发。按 [Server #168](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/docs/proposals/webview.md#二进制交付)，[接收器](src/infrastructure/http/web-attachment.ts)只接受完整 HTTP 200，核对媒体类型、私有且不缓存、`nosniff`、长度（0–10,000,000 字节）、流结束和 SHA-256。通过复核后才经 IPC 交付 `ArrayBuffer`，页面核对字节数并创建、检查 Blob。无临时文件、下载 URL 或页面联网权限；超时或关窗取消在读流，不交付部分数据。
+
 ### 声明式应用宿主
+
+本节仅描述 `dev0-2` 开发实例，不是首发兼容要求。
 
 按 [D002](DECISIONS.md#d002)，外部文件及采集信息先作为原始数据；Core 生成基础记录，处理器经任务生成其他记录。跨多份原始数据的活动由相应应用管理。Desktop 不把上传回执、处理状态、记录和活动合为一种状态。
 

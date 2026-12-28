@@ -1,4 +1,5 @@
 import {
+  isProtocol,
   TEST_INSTANCE,
   type Account,
   type Info,
@@ -132,7 +133,7 @@ export class Identity {
     if (
       info.mode !== 'normal' ||
       info.instance_id !== this.instanceId ||
-      !info.api_versions.some((version) => version === 'dev0-2' || version === 'dev0-1')
+      !info.api_versions.some(isProtocol)
     ) {
       this.server = null
       this.invalidate('实例、模式或协议不匹配。')

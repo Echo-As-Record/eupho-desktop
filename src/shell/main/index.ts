@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, nativeTheme } from 'electron'
+import { app, BrowserWindow, dialog, nativeTheme, protocol } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -6,6 +6,9 @@ import { registerDesktop } from './desktop'
 import { build, desktopName, profileFor, profileRoot, storageName } from './environment'
 
 const ui = join(__dirname, '../../ui')
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'eupho-app', privileges: { standard: true, secure: true } },
+])
 const page = join(ui, 'index.html')
 let current: BrowserWindow | null = null
 let host: Awaited<ReturnType<typeof registerDesktop>>
@@ -42,13 +45,26 @@ function requestClose(window: BrowserWindow | null, quit: boolean) {
   quitting ||= quit
   if (closing) return
   closing = true
-  void drainRecording(window).finally(() => {
-    closing = false
-    if (quitting) {
+  void host
+    .closeWeb()
+    .then(async (allowed) => {
+      if (!allowed) {
+        closing = false
+        quitting = false
+        return
+      }
+      if (host.recording()) await drainRecording(window)
+      closing = false
+      if (quitting) {
+        quitting = false
+        app.quit()
+      } else if (window && !window.isDestroyed()) window.close()
+    })
+    .catch(() => {
+      closing = false
       quitting = false
-      app.quit()
-    } else if (window && !window.isDestroyed()) window.close()
-  })
+      dialog.showErrorBox('未能安全关闭', '请检查应用和录音状态后重试。')
+    })
 }
 
 function windowBackground() {
@@ -100,7 +116,7 @@ async function createWindow() {
   nativeTheme.on('updated', updateTheme)
   window.once('closed', () => nativeTheme.off('updated', updateTheme))
   window.on('close', (event) => {
-    if (!host.recording() && !closing) return
+    if (!host.recording() && !host.hasWeb() && !closing) return
     event.preventDefault()
     requestClose(window, false)
   })
@@ -147,7 +163,7 @@ async function initialize() {
     () => current,
   )
   app.on('before-quit', (event) => {
-    if (host.recording() || closing) {
+    if (host.recording() || host.hasWeb() || closing) {
       event.preventDefault()
       requestClose(current, true)
     }

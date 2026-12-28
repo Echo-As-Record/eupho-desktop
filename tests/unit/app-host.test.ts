@@ -149,6 +149,7 @@ async function setup(name: 'report' | 'rehearsal' | 'stats' = 'report') {
     classify: (error: unknown) => (error instanceof Problem ? error.info : {}),
     available: vi.fn(() => true),
     confirm: vi.fn<AppPorts['confirm']>(async () => true),
+    invalidateAccess: vi.fn<AppPorts['invalidateAccess']>(),
     draft: vi.fn<AppPorts['draft']>(() => null),
   } satisfies AppPorts
   const host = new AppHost(identity, ports)
@@ -425,6 +426,28 @@ describe('应用宿主：账号与页面边界', () => {
 })
 
 describe('应用宿主：添加、移除与授权', () => {
+  it.each(['remove', 'revoke'])(
+    '%s 取消不关闭页面，确认后在发出请求前失效，即使回执丢失',
+    async (action) => {
+      const { host, api, app, ports } = await setup()
+      app.granted_permissions = ['records.read']
+      const mutate = () =>
+        action === 'remove'
+          ? host.remove(app.id, grantRevision)
+          : host.change(app.id, app.app_revision, app.policy_revision, 'revoke')
+      const write = action === 'remove' ? api.appRevoke : api.appAccess
+      ports.confirm.mockResolvedValueOnce(false)
+      await expect(mutate()).rejects.toMatchObject({ code: 'paused' })
+      expect(ports.invalidateAccess).not.toHaveBeenCalled()
+      expect(write).not.toHaveBeenCalled()
+      write.mockRejectedValueOnce(new Error('lost receipt'))
+      await expect(mutate()).rejects.toThrow('lost receipt')
+      expect(ports.invalidateAccess).toHaveBeenCalledExactlyOnceWith(app.id)
+      expect(ports.invalidateAccess).toHaveBeenCalledBefore(write)
+      expect(write).toHaveBeenCalledOnce()
+    },
+  )
+
   it.each(['add', 'revoke'] as const)(
     '%s 只按当前在线修订写完整空授权，不能误用离线撤销接口',
     async (action) => {
