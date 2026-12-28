@@ -135,6 +135,12 @@ export type Snapshot = {
 export type Registration = { username: string; password: string; displayName?: string }
 export type Reply<T> = { ok: true; value: T } | Failure
 export type AuditResult = { snapshot: Snapshot; incomplete: number; orphaned: number }
+export type WebHandle = { webTicket: string; title: string; dirty: boolean }
+export type WebBounds = { x: number; y: number; width: number; height: number }
+export type WebEvent =
+  | (WebHandle & { kind: 'status' })
+  | { webTicket: string; kind: 'search' | 'closed' | 'invalidated' | 'crash' }
+
 export interface DesktopBridge {
   state(): Promise<Reply<Snapshot>>
   setTheme(theme: Theme): Promise<Reply<Theme>>
@@ -181,7 +187,10 @@ export interface DesktopBridge {
     change: SettingsChange,
   ): Promise<Reply<PersonalSettings>>
   appRemove(moduleId: string, grantRevision: string): Promise<Reply<void>>
-  appOpen(moduleId: string, revision: string): Promise<Reply<AppView | null>>
+  appOpen(moduleId: string, revision: string): Promise<Reply<AppView | WebHandle>>
+  webLayout(ticket: string, bounds: WebBounds | null): Promise<Reply<boolean>>
+  webLeave(ticket: string): Promise<Reply<boolean>>
+  onWebEvent(callback: (event: WebEvent) => void): () => void
   appChange(
     moduleId: string,
     delivery: string,

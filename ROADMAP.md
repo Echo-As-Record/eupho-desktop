@@ -13,22 +13,22 @@
 | 6 传输 | 已实现，真实 M4A 往返通过 | 见下方验证范围 |
 | 6.5 可靠性 | 客户端实现和合成回归已完成 | `dev0-2` 与过渡通道 `dev0-1` 仅供开发，正式 `/api/v1` 未发布；生产服务与保留保障仍见[服务端 #115](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-7861159894) |
 | 7 界面与验收 | 初版工作台已实现 | 按[首版交付条件](README.md#首版交付条件打通原始数据链路)完成双平台验证，区分模拟和真实实例证据 |
-| 8 WebView 业务页 | 固定模板与 Records 已在 macOS 主程序运行，服务端为模拟 | 通过[发行前验收](#webview-发行前验收) |
+| 8 WebView 业务页 | 固定模板与 Records 已内嵌到 macOS 主窗口，服务端为模拟 | 通过[发行前验收](#webview-发行前验收) |
 
 ## WebView 发行前验收
 
 首发依据 [Server #168 的 dev0-3 / App 3.0](https://github.com/eupho-project/eupho-server/blob/c8491b8da8374ab55ebd96b7c62a3a9d4b1326c9/docs/proposals/webview.md#验收清单与待决项)，不把 T12 旧客户端兼容、旧环境部署或跨版本升级作为 Desktop 首发条件。仍须保护本机原件和待传任务，不跨实例补传或复用授权。
 
-2026-12-28 本地全检（macOS arm64 / Node 26.5.0 / Electron 45.8.2）：`npm run check` 通过，636 项单测、43 条窗口流程（含 17 条 WebView 流程，无跳过）。使用模拟 HTTP 和账号，不代表真实 Core 联调、Windows 或安装包验收通过。
+2026-12-28 本地全检（macOS arm64 / Node 26.5.0 / Electron 45.8.2）：`npm run check` 通过，636 项单测、44 条窗口流程（含 18 条 WebView 流程，无跳过）。使用模拟 HTTP 和账号，不代表真实 Core 联调、Windows 或安装包验收通过。
 
-- [x] [主程序窗口](tests/e2e/web.spec.ts)加载[固定前端包](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8147498204)：空模板只发一次 `ready()`，错摘要拒绝启动；Records 未授权时零业务请求，主动授权后首次查询、翻页和按日查询通过，撤权关窗。
+- [x] [主程序窗口](tests/e2e/web.spec.ts)加载[固定前端包](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8147498204)：空模板只发一次 `ready()`，错摘要拒绝启动；Records 未授权时零业务请求，主动授权后首次查询、翻页和按日查询通过，撤权关闭页面。
 - [x] [协议协商](tests/unit/http.test.ts)、[入口和导出校验](tests/unit/web-apps.test.ts)、[ZIP 校验](tests/unit/web-bundle.test.ts)及 [dev0-3 目录故障下的原件往返](tests/e2e/identity.spec.ts)。
-- [x] [T05 个人授权回归](tests/e2e/web.spec.ts)：取消移除、授权或撤权保留原窗口；目录暂时不可用时仍能从个人授权识别移除或权限缩减。手动刷新清除旧提示。[宿主单测](tests/unit/app-host.test.ts)核对确认后先失效再发请求，不依赖回执。
-- [x] [正式 Bridge 接收回归](tests/e2e/web-binary.spec.ts)（独立合成应用）：69 字节 PNG 摘要、1×1 解码、释放对象 URL、空 Blob 和 10,000,000 字节交付通过。错摘要拒收；关窗取消，切号或授权修订变化销毁旧窗；并发第二份附件和发送均零转发。[接收单测](tests/unit/web-attachment.test.ts)另验截断、超量、错误头、超时与不重放。
-- [x] [T09 窗口回归](tests/e2e/web.spec.ts)：首屏变量、深浅主题切换、中文文本插入、缩放与复位、内部返回、未保存确认、主窗关闭、退出和替换应用通过。模拟回执丢失与渲染进程丢失，验证强退和重开；[合成录音关闭收尾](tests/e2e/microphone.spec.ts)通过。系统确认框使用替身。
+- [x] [T05 个人授权回归](tests/e2e/web.spec.ts)：取消移除、授权或撤权保留原页面；目录暂时不可用时仍能从个人授权识别移除或权限缩减。手动刷新清除旧提示。[宿主单测](tests/unit/app-host.test.ts)核对确认后先失效再发请求，不依赖回执。
+- [x] [正式 Bridge 接收回归](tests/e2e/web-binary.spec.ts)（独立合成应用）：69 字节 PNG 摘要、1×1 解码、释放对象 URL、空 Blob 和 10,000,000 字节交付通过。错摘要拒收；关闭页面取消，切号或授权修订变化销毁旧页面；并发第二份附件和发送均零转发。[接收单测](tests/unit/web-attachment.test.ts)另验截断、超量、错误头、超时与不重放。
+- [x] [T09 内嵌回归](tests/e2e/web.spec.ts)：单主窗、侧栏收放、窗口调整、弹层隐藏与恢复、旧票据拒绝、首屏变量、深浅主题切换、中文文本插入、缩放与复位、内部返回、未保存确认、主窗关闭、退出和替换应用通过。模拟回执丢失与渲染进程丢失，验证强退和重开；[合成录音关闭收尾](tests/e2e/microphone.spec.ts)通过。系统确认框使用替身。
 - [x] [T06、T10 隔离回归](tests/e2e/web-runtime.spec.ts)：两模拟实例 × 两账号 × 两应用共用同一归档，8 种组合及切回原组合均不继承临时存储。检查主帧连接限制、WebRTC 入口与 UDP 策略、设备权限、弹窗和子帧未直接注入 Bridge；未访问外网或真实设备。
 - [x] [T11 故障回归](tests/e2e/web-runtime.spec.ts)：模拟写入后回执流中断及后置复核失败，均报告结果未知且未重放。验证 JSON 与 Blob 的业务拒绝、授权变化时不交付、乱序对应原调用、旧页迟到响应失效及 [422 来源与 202 受理](tests/unit/web-attachment.test.ts)。
-- [x] [T06 目录与重装回归](tests/e2e/web.spec.ts)：同修订换包、撤权、卸载刷新关窗；同 ID 重装拒绝旧修订并重新下载。下载中修订变化不启动，目录与服务失败可手动刷新，不兼容页面仍可管理授权。
+- [x] [T06 目录与重装回归](tests/e2e/web.spec.ts)：同修订换包、撤权、卸载刷新关闭页面；同 ID 重装拒绝旧修订并重新下载。下载中修订变化不启动，目录与服务失败可手动刷新，不兼容页面仍可管理授权。
 
 仍须按[独立 Core 与 Windows 实机验收单](docs/webview-acceptance.md)确认以下项目，不能用[独立实验](experiments/webview-bridge/README.md)代替：
 

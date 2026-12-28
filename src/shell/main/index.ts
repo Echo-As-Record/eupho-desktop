@@ -131,7 +131,10 @@ async function createWindow() {
     }
   })
   window.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
-    if (mainFrame && !inPlace && host.recording()) void host.shutdown()
+    if (mainFrame && !inPlace) {
+      host.discardWeb()
+      if (host.recording()) void host.shutdown()
+    }
   })
   window.on('closed', () => {
     current = null
