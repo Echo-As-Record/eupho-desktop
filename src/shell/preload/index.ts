@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { DesktopBridge } from '../../contracts/desktop'
+import type { DesktopBridge, WebEvent } from '../../contracts/desktop'
 
 const bridge: DesktopBridge = {
   state: () => ipcRenderer.invoke('ear:state'),
@@ -47,6 +47,15 @@ const bridge: DesktopBridge = {
     ipcRenderer.invoke('ear:saveProcessorSettings', id, version, change),
   appsList: () => ipcRenderer.invoke('ear:appsList'),
   appOpen: (id, revision) => ipcRenderer.invoke('ear:appOpen', id, revision),
+  webLayout: (ticket, bounds) => ipcRenderer.invoke('ear:webLayout', ticket, bounds),
+  webLeave: (ticket) => ipcRenderer.invoke('ear:webLeave', ticket),
+  onWebEvent: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, event: WebEvent) => callback(event)
+    ipcRenderer.on('ear:webEvent', listener)
+    return () => {
+      ipcRenderer.removeListener('ear:webEvent', listener)
+    }
+  },
   appChange: (id, delivery, policy, action) =>
     ipcRenderer.invoke('ear:appChange', id, delivery, policy, action),
   appGrants: () => ipcRenderer.invoke('ear:appGrants'),

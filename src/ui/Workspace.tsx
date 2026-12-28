@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AppSummary, AppView } from '../contracts/apps'
 import type { OnlineProcessor } from '../contracts/processors'
-import type { CollectorId, Library, Selection } from '../contracts/desktop'
+import type { CollectorId, Library, Selection, WebHandle } from '../contracts/desktop'
 import { Brand, Warning } from './Brand'
 import { Icon } from './Icon'
 import { Target, Message, environmentLabel } from './Connection'
@@ -15,6 +15,7 @@ import { useTransfers, type TransferView } from './useTransfers'
 import { SettingsDialog, type SettingsGroup } from './SettingsDialog'
 import { AppCatalog, AppMark, useCatalog, webIssue } from './apps/AppCatalog'
 import { AppEditor } from './apps/AppEditor'
+import { WebSurface } from './apps/WebSurface'
 import { ModuleSettings } from './ModuleSettings'
 import './workspace.css'
 
@@ -63,6 +64,10 @@ export function Workspace({
   const accountPanel = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState<AppView | null>(null)
   const [opening, setOpening] = useState<AppSummary | null>(null)
+  const [web, setWeb] = useState<{ app: AppSummary; handle?: WebHandle } | null>(null)
+  const [managing, setManaging] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
+  const leaving = useRef(false)
   const canLeave = useRef(() => true)
   const catalog = useCatalog(session)
   const view = useTransfers(session)
@@ -75,9 +80,31 @@ export function Workspace({
   const transferring = /^[a-f0-9-]{36}$/.test(pending)
   const selected = page === 'library' ? library : page
   const enabled = catalog.items.filter((m) => m.enabled)
-  const displayed = active?.app ?? opening
-  const activeName = displayed?.name
+  const displayed = active?.app ?? web?.app ?? opening
+  const activeName =
+    displayed &&
+    `${displayed.name}${web?.handle?.dirty ? ' · 未保存' : ''}${web?.handle?.title ? ` — ${web.handle.title}` : ''}`
   const canSearch = !busy && !settings && !preferences && !view.editing
+  useLayoutEffect(() => {
+    if (!web?.handle) return
+    return window.ear.onWebEvent((event) => {
+      if (event.webTicket !== web.handle?.webTicket) return
+      if (event.kind === 'status') setWeb({ app: web.app, handle: event })
+      else if (event.kind === 'search') {
+        if (canSearch) setSearch(true)
+      } else if (event.kind === 'crash') {
+        setManaging(false)
+        setWeb({ app: web.app })
+        feedback('应用页面意外关闭，请重新加载。')
+      } else if (event.kind === 'invalidated' || !leaving.current) {
+        setWeb(null)
+        setManaging(false)
+        setInspectApp(web.app.id)
+        setPage('catalog')
+        if (event.kind === 'closed') void catalog.refresh()
+      }
+    })
+  }, [web, canSearch, feedback, catalog.refresh])
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (
@@ -105,6 +132,8 @@ export function Workspace({
     setFocusItem(null)
     setReviewLocal(false)
     setInspectApp(null)
+    setWeb(null)
+    setManaging(false)
     if (active) {
       void window.ear.appClose(active.ticket)
       setActive(null)
@@ -112,27 +141,55 @@ export function Workspace({
     feedback('')
     return true
   }
+  async function navigate(next: () => void) {
+    if (leaving.current) return
+    if (web?.handle) {
+      leaving.current = true
+      try {
+        const reply = await window.ear.webLeave(web.handle.webTicket)
+        if (!reply.ok) {
+          feedback(reply.error)
+          return
+        }
+        if (!reply.value) return
+      } finally {
+        leaving.current = false
+      }
+    }
+    if (leave()) next()
+  }
   function go(next: Page, inspect: string | null = null) {
     if (next === page && next !== 'catalog' && !reviewing) return
-    if (!leave()) return
-    setPage(next)
-    if (next === 'catalog') {
-      setInspectApp(inspect)
-      void catalog.refresh()
-    }
+    void navigate(() => {
+      setPage(next)
+      if (next === 'catalog') {
+        setInspectApp(inspect)
+        void catalog.refresh()
+      }
+    })
   }
   function openApp(app: AppSummary) {
     if (webIssue(app)) return go('catalog', app.id)
-    if (app.id === active?.app.id) return
-    if (busy || !leave()) return
+    if (busy || app.id === active?.app.id) return
+    if (web?.handle && web.app.id === app.id) {
+      setManaging(false)
+      return
+    }
+    void navigate(() => startApp(app))
+  }
+  function startApp(app: AppSummary) {
     setOpening(app)
-    setPage('catalog')
+    if (app.webStatus) setWeb({ app })
+    setPage(app.webStatus ? 'app' : 'catalog')
     void run(
       'appOpen',
       () => window.ear.appOpen(app.id, app.app_revision),
       (view) => {
-        if (!view) return // Web apps have a separate sandboxed window.
-        setActive(view)
+        if ('webTicket' in view) setWeb({ app, handle: view })
+        else {
+          setWeb(null)
+          setActive(view)
+        }
         setPage('app')
       },
     ).finally(() => setOpening(null))
@@ -348,6 +405,7 @@ export function Workspace({
                 ref={accountPanel}
                 popover="auto"
                 id="current-account"
+                onToggle={(event) => setAccountOpen(event.currentTarget.matches(':popover-open'))}
                 className="account-pop"
                 role="dialog"
                 aria-label="当前账号"
@@ -395,6 +453,17 @@ export function Workspace({
       <div className="page" data-page={page}>
         <header>
           <div className="page-title">
+            {web && (
+              <button
+                className="plain"
+                aria-label="返回应用目录"
+                title="返回应用目录"
+                disabled={busy}
+                onClick={() => go('catalog')}
+              >
+                <Icon name="back" size={19} />
+              </button>
+            )}
             {reviewing && (
               <button
                 className="plain"
@@ -407,10 +476,26 @@ export function Workspace({
               </button>
             )}
             {displayed && <AppMark app={displayed} />}
-            <h1 title={activeName}>{reviewing ? '未关联文件' : (activeName ?? titles[page])}</h1>
+            <h1 title={activeName ?? undefined}>
+              {reviewing ? '未关联文件' : (activeName ?? titles[page])}
+            </h1>
             {!user && <span className="guest">未登录</span>}
           </div>
           <div id="page-actions">
+            {web?.handle && (
+              <button
+                className="plain"
+                disabled={busy}
+                aria-expanded={managing}
+                onClick={() => {
+                  feedback('')
+                  setManaging(!managing)
+                  if (!managing) void catalog.refresh()
+                }}
+              >
+                {managing ? '返回应用' : '详情与权限'}
+              </button>
+            )}
             {page === 'library' &&
               (reviewing ? null : emptyLibrary ? (
                 <>
@@ -420,9 +505,10 @@ export function Workspace({
               ) : (
                 captureActions
               ))}
-            {page === 'catalog' && user && !offline && !opening && (
+            {(page === 'catalog' || web?.handle) && user && !offline && !opening && (
               <button
                 className="plain"
+                title={web ? '刷新应用信息与权限' : '刷新'}
                 disabled={busy || catalog.pending}
                 onClick={() => {
                   feedback('')
@@ -534,7 +620,7 @@ export function Workspace({
           {page === 'catalog' &&
             user &&
             !offline &&
-            (opening && !snapshot.info?.api_versions.includes('dev0-3') ? (
+            (opening ? (
               <div className="empty" aria-live="polite">
                 正在打开应用…
               </div>
@@ -546,6 +632,36 @@ export function Workspace({
                 inspect={inspectApp}
                 configure={setPreferences}
               />
+            ))}
+          {web &&
+            user &&
+            (opening ? (
+              <div className="empty" aria-live="polite">
+                正在打开应用…
+              </div>
+            ) : !web.handle ? (
+              <div className="empty">
+                <button disabled={busy || offline} onClick={() => openApp(web.app)}>
+                  重新加载
+                </button>
+              </div>
+            ) : managing ? (
+              <AppCatalog
+                managing
+                inspect={web.app.id}
+                catalog={catalog}
+                open={openApp}
+                busy={busy}
+                configure={setPreferences}
+              />
+            ) : (
+              <>
+                {catalog.issue && <div role="alert">{catalog.issue}</div>}
+                <WebSurface
+                  ticket={web.handle.webTicket}
+                  hidden={!!settings || !!preferences || search || accountOpen || offline}
+                />
+              </>
             ))}
           {page === 'app' && active && user && (
             <AppEditor
@@ -571,10 +687,11 @@ export function Workspace({
           apps={offline ? [] : enabled}
           openApp={openApp}
           openItem={(library, id) => {
-            if (!leave()) return
-            setReviewLocal(library === 'local' && !!user)
-            setFocusItem({ id })
-            setPage('library')
+            void navigate(() => {
+              setReviewLocal(library === 'local' && !!user)
+              setFocusItem({ id })
+              setPage('library')
+            })
           }}
           pages={[
             { label: titles.library, icon: 'library', select: () => go('library') },

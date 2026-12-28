@@ -19,7 +19,7 @@ import { CaptureError, CaptureHost } from '../../modules/capture'
 import { Identity, SessionError } from '../../modules/identity'
 import { TransferError } from '../../modules/transfer'
 import { transferActions } from './transfers'
-import { WebWindow } from './web-window'
+import { WebAppView } from './web-view'
 import { validCredentials, validForm, validRegistration } from '../ipc/validation'
 import { libraryActions, libraryScope } from './library'
 import { requireId, LibraryError } from '../../modules/raw-data'
@@ -91,7 +91,7 @@ export async function registerDesktop(
       })
       return result.response === 1 && current() === win && !win.isDestroyed()
     }
-    const web = new WebWindow(identity, api)
+    const web = new WebAppView(identity, api)
     return {
       origin,
       environment: environmentFor(origin, instanceId),
@@ -196,7 +196,7 @@ export async function registerDesktop(
     if (target.identity.user) throw new SessionError('请先退出当前账号。')
   }
   const actions: Record<
-    Exclude<keyof DesktopBridge, 'onMicShutdown'>,
+    Exclude<keyof DesktopBridge, 'onMicShutdown' | 'onWebEvent'>,
     (window: BrowserWindow, ...args: unknown[]) => unknown
   > = {
     state: async () => {
@@ -388,9 +388,10 @@ export async function registerDesktop(
     appOpen: async (window, id, revision) => {
       if (target.api.protocol !== 'dev0-3') return target.apps.open(id)
       target.apps.reset()
-      await target.web.open(window, id, revision)
-      return null
+      return target.web.open(window, id, revision)
     },
+    webLayout: (_w, ticket, bounds) => target.web.layout(ticket, bounds),
+    webLeave: (_w, ticket) => target.web.leave(ticket),
     appChange: (_w, id, delivery, policy, action) =>
       target.apps.change(id, delivery, policy, action),
     appCall: (_w, ticket, request) => target.apps.call(ticket, request),
@@ -436,6 +437,7 @@ export async function registerDesktop(
         'setPolicy',
         'appDraft',
         'appClose',
+        'webLayout',
         'appsList',
         'appGrants',
         'appCall',
@@ -452,6 +454,8 @@ export async function registerDesktop(
           'transfers',
           'state',
           'setTheme',
+          'webLayout',
+          'webLeave',
           'processors',
           'remoteList',
           'appsList',
@@ -488,6 +492,7 @@ export async function registerDesktop(
   return {
     reset,
     hasWeb: () => target.web.isOpen,
+    discardWeb: () => target.web.close(),
     closeWeb: () => target.web.requestClose(),
     awaitMicStop: () => capture.awaitStop(),
     recording: () => capture.recording,

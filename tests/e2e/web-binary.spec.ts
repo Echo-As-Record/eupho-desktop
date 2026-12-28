@@ -9,7 +9,7 @@ type Probe = {
 }
 type Bridge = { eupho: { call(method: string, args: unknown, options: unknown): Promise<Blob> } }
 
-test('T07/T08 正式窗口：交付完整 Blob，拒绝发送，关闭和授权变化使在途结果失效', async () => {
+test('T07/T08 正式内嵌视图：交付完整 Blob，拒绝发送，关闭和授权变化使在途结果失效', async () => {
   const app = await electron.launch({
     args: [
       '--user-data-dir=' + test.info().outputPath('binary-profile'),
@@ -22,7 +22,7 @@ test('T07/T08 正式窗口：交付完整 Blob，拒绝发送，关闭和授权�
       app.evaluate(() => (globalThis as typeof globalThis & Probe).binaryProbe.state)
     const open = async () => {
       const [page] = await Promise.all([
-        app.waitForEvent('window'),
+        app.context().waitForEvent('page'),
         app.evaluate(() => (globalThis as typeof globalThis & Probe).binaryProbe.open()),
       ])
       return page

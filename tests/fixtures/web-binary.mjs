@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { TEST_INSTANCE } from '../../dist/contracts/desktop.js'
 import { EarApi } from '../../dist/infrastructure/http/index.js'
 import { Identity } from '../../dist/modules/identity/index.js'
-import { WebWindow } from '../../dist/shell/main/web-window.js'
+import { WebAppView } from '../../dist/shell/main/web-view.js'
 
 app.enableSandbox()
 protocol.registerSchemesAsPrivileged([
@@ -182,7 +182,7 @@ async function request({ origin, instanceId }, identity, url, init) {
 function bind(server) {
   const api = new EarApi((url, init) => request(server, identity, url, init), server)
   const identity = new Identity(api, '01941f29-7c00-7a31-8d92-34a6d38c1e71', server.instanceId)
-  const host = new WebWindow(
+  const host = new WebAppView(
     identity,
     api,
     (entry) => modules.some((m) => entry.id === m.id) && entry.frontend?.sha256 === digest,
@@ -214,7 +214,8 @@ void app.whenReady().then(async () => {
         await identity.login(user.username, 'synthetic-only')
       }
       const entry = secondApp ? other : item
-      await host.open(parent, entry.id, entry.app_revision)
+      const { webTicket } = await host.open(parent, entry.id, entry.app_revision)
+      host.layout(webTicket, { x: 100, y: 60, width: 600, height: 480 })
       return { ...identity.account(), id: entry.id }
     },
     release: () => finish(),

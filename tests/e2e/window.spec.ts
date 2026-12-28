@@ -79,6 +79,7 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
       'micStop',
       'micWrite',
       'onMicShutdown',
+      'onWebEvent',
       'processorSettings',
       'processors',
       'refresh',
@@ -96,6 +97,8 @@ test('启动本地 React 窗口，不暴露 Node 或特权接口', async () => {
       'state',
       'transfers',
       'upload',
+      'webLayout',
+      'webLeave',
     ])
     expect(
       await page.evaluate(async () => (await window.ear.setTheme('invalid' as never)).ok),
