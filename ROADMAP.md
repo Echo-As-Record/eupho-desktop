@@ -16,11 +16,12 @@
 
 ## 阶段 7 界面与验收
 
-- [x] 已配置 [0.2.0-beta.1 内测包](docs/packaging.md)：仅 `main` 收到推送且同一提交双平台检查通过后生成安装包，按提交 SHA 留存产物和校验和；PR、`dev`、标签和手动运行均不打包。设置 → 账号显示客户端版本，Actions 构建另显示运行编号和短提交号。
-- [ ] 确认 `main` 替换旧版多触发器工作流，实测 Actions 产物、校验和与双平台安装、升级、麦克风、钥匙串及卸载后资料保留。正式签名、公证另验。
+- [x] 已配置 [0.2.0-beta.1 内测包](docs/packaging.md)：仅 `main` 收到推送且同一提交双平台检查通过后生成安装包，按提交 SHA 留存产物和校验和；PR、`dev`、标签和独立手动检查均不打包。设置 → 账号显示客户端版本，Actions 构建另显示运行编号和短提交号。
+- [x] [PR #20](https://github.com/eupho-project/eupho-desktop/pull/20) 已替换 `main` 旧工作流。2026-12-28 [首次推送](https://github.com/eupho-project/eupho-desktop/actions/runs/52252474262) Windows 检查通过，macOS 因无运行器被取消，未打包。已调整重跑规则：原 `main` 推送检查通过后按平台补缺，不覆盖已有产物。
+- [ ] 新规则合入后实测 Actions 首次打包、重跑复用及校验和；另验双平台安装、升级、麦克风、钥匙串、卸载后资料保留、正式签名和公证。
 - [x] 2026-12-28 [D011 修订](DECISIONS.md#d011)：应用和处理器共用客户端个人设置表单；WebView 仅作为后续业务页方向，未实施。
 - [x] [自动处理](ARCHITECTURE.md#处理器授权方案)：账号级开关、单独确认扩权、处理器离线撤销，应用不能代改配置或授权。[单测](tests/unit/processors.test.ts)验证角色、版本、回执和会话变化。
-- [x] 2026-12-28 macOS arm64 / Electron 45.8.2 定向通过 8 条合成窗口流程，包括[授权前配置、冲突保留输入、撤权保留设置](tests/e2e/apps.spec.ts)、[手动重试并核对回执和队列](tests/e2e/library.spec.ts)、统一设置及 IPC。新改动的云端 CI、Windows 和真实处理器联调待验。
+- [x] 2026-12-28 macOS arm64 / Electron 45.8.2 干净副本通过 561 项单测和 25 条合成窗口流程，包括[授权前配置、冲突保留输入、撤权保留设置](tests/e2e/apps.spec.ts)、[手动重试并核对回执和队列](tests/e2e/library.spec.ts)、统一设置及 IPC。[PR #18 双平台检查](https://github.com/eupho-project/eupho-desktop/actions/runs/52249219586)通过；真实处理器联调待验。
 - [x] [日常定向验证](CONTRIBUTING.md#日常验证)：合并重复建库、草稿写入、依赖边界与窗口启动；正式交付和双平台 CI 保留全检。
 - [x] [设置 → 外观](README.md#设置)可切换跟随系统、浅色与深色，由主进程在创建窗口前恢复本机选择。[窗口回归](tests/e2e/settings.spec.ts)覆盖键盘切换、重启、登录及恢复跟随系统；Windows 原生标题栏配色另验。
 - [x] [Eupho 标识](src/ui/public/eupho.svg)用于登录页与侧栏；收起按钮独立放在侧栏右上角，品牌行位于窗口控制区下方，最小宽度保留简称。macOS Dock 和 Windows 窗口使用配套图标；开发窗口验收与发行包验收分开。
