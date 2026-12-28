@@ -1,3 +1,4 @@
+import { isProtocol } from '../../contracts/desktop'
 import { httpsOrigin, type InstanceBinding } from '../settings'
 import { ApiError, InstanceMismatch } from './errors'
 
@@ -24,8 +25,7 @@ export interface RequestTransport {
 }
 
 function normalize(target: TransportTarget): TransportTarget {
-  if (target.protocol !== 'dev0-1' && target.protocol !== 'dev0-2')
-    throw new InstanceMismatch('未知协议，未建立传输绑定。')
+  if (!isProtocol(target.protocol)) throw new InstanceMismatch('未知协议，未建立传输绑定。')
   let address = target.address
   if (target.channel === 'https') {
     try {

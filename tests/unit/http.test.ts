@@ -11,6 +11,7 @@ import {
   InstanceMismatch,
   preferredProtocol,
 } from '../../src/infrastructure/http'
+import { Identity } from '../../src/modules/identity'
 
 const instance = {
   instance_id: TEST_INSTANCE,
@@ -64,11 +65,14 @@ describe('服务发现与离线判断（仅模拟请求）', () => {
     expect(upgrade).not.toHaveBeenCalled()
     expect(api.protocol).toBe('dev0-1')
   })
-  it.each(
-    [['dev0-2'], ['dev0-1', 'dev0-2'], ['dev0-2', 'dev0-1']].map((api_versions) => ({
-      api_versions,
-    })),
-  )('同实例向前升级一次，优先使用 dev0-2，禁止静默降级：%j', async ({ api_versions }) => {
+  it.each([
+    { api_versions: ['dev0-2'], selected: 'dev0-2' },
+    { api_versions: ['dev0-1', 'dev0-2'], selected: 'dev0-2' },
+    { api_versions: ['dev0-2', 'dev0-1'], selected: 'dev0-2' },
+    { api_versions: ['dev0-3', 'dev0-2'], selected: 'dev0-3' },
+    { api_versions: ['dev0-1', 'dev0-2', 'dev0-3'], selected: 'dev0-3' },
+    { api_versions: ['dev0-30', 'dev0-3'], selected: 'dev0-3' },
+  ])('同实例向前升级一次，优先选择最高共同版本：%j', async ({ api_versions, selected }) => {
     const request = vi
       .fn<typeof fetch>()
       .mockImplementation(async () => Response.json({ ...instance, api_versions }))
@@ -79,20 +83,61 @@ describe('服务发现与离线判断（仅模拟请求）', () => {
       onUpgrade,
     )
     expect(api.protocol).toBe('dev0-1')
-    expect(preferredProtocol(await api.info())).toBe('dev0-2')
-    expect(api.protocol).toBe('dev0-2')
+    expect(preferredProtocol(await api.info())).toBe(selected)
+    expect(api.protocol).toBe(selected)
     await api.info()
     expect(onUpgrade).toHaveBeenCalledOnce()
+    expect(onUpgrade).toHaveBeenCalledWith(selected)
     request.mockResolvedValueOnce(Response.json(account))
     await api.me(token)
-    expect(request.mock.calls.at(-1)?.[0]).toBe(`${apiRoot}/users/me`)
+    expect(request.mock.calls.at(-1)?.[0]).toBe(`${TEST_ORIGIN}/api/${selected}/users/me`)
     request.mockResolvedValueOnce(Response.json({ ...instance, api_versions: ['dev0-1'] }))
     await expect(api.info()).rejects.toBeInstanceOf(InstanceMismatch)
-    expect(api.protocol).toBe('dev0-2')
+    expect(api.protocol).toBe(selected)
     expect(request).toHaveBeenCalledTimes(4)
     for (const [url, init] of request.mock.calls)
       if (url === TEST_ORIGIN + '/info')
         expect(new Headers(init?.headers).has('authorization')).toBe(false)
+  })
+  it('仅 dev0-3 时先匿名复核，再升级 dev0-2 绑定、登录并读取资料；不回退', async () => {
+    const info = { ...instance, api_versions: ['dev0-3'] }
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(info))
+      .mockResolvedValueOnce(
+        Response.json({
+          user: account,
+          access_token: token,
+          expires_at: '2099-01-01T00:00:00.000000Z',
+        }),
+      )
+      .mockResolvedValueOnce(Response.json(info))
+      .mockResolvedValueOnce(Response.json(account))
+      .mockResolvedValueOnce(Response.json({ items: [], next_cursor: null }))
+      .mockResolvedValueOnce(Response.json(instance))
+    const upgrade = vi.fn()
+    const api = new EarApi(request, undefined, upgrade)
+    const identity = new Identity(api, meta.capture_device_id)
+    await identity.login(account.username, 'synthetic-only')
+    expect(identity.user).toEqual(account)
+    expect(upgrade).toHaveBeenCalledExactlyOnceWith('dev0-3')
+    await api.list(token, account.id)
+    await expect(api.info()).rejects.toBeInstanceOf(InstanceMismatch)
+    expect(api.protocol).toBe('dev0-3')
+    expect(request.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+      '/info',
+      '/api/dev0-3/auth/login',
+      '/info',
+      '/api/dev0-3/users/me',
+      '/api/dev0-3/raw-data',
+      '/info',
+    ])
+    for (const [url, init] of request.mock.calls) {
+      if (url !== TEST_ORIGIN + '/info') continue
+      expect(init?.method).toBe('GET')
+      expect(init?.body).toBeUndefined()
+      expect(new Headers(init?.headers).has('authorization')).toBe(false)
+    }
   })
   it('旧目标继续按原版本读取账号及原始资料；新绑定不接受退役前缀', async () => {
     const legacy = { ...instance, api_versions: ['dev0-1'] }
@@ -364,11 +409,17 @@ describe('EarApi（仅模拟请求）', () => {
     await expect(expired.logout(token)).rejects.toMatchObject({ unauthorized: true })
     await expect(expired.upload(token, meta, path)).rejects.toMatchObject({ unauthorized: true })
   })
-  it.each([201, 200])('PUT %i：验证 multipart 线格式及原始回执', async (status) => {
+  it.each([
+    ['dev0-3', 201],
+    ['dev0-3', 200],
+    ['dev0-2', 201],
+    ['dev0-2', 200],
+  ] as const)('%s PUT %i：验证 multipart 线格式及原始回执', async (protocol, status) => {
     const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json(receipt, { status }))
-    expect(await new EarApi(request).upload(token, meta, path)).toEqual(receipt)
+    const api = new EarApi(request, { origin: TEST_ORIGIN, instanceId: TEST_INSTANCE, protocol })
+    expect(await api.upload(token, meta, path)).toEqual(receipt)
     const [url, init] = request.mock.calls[0]!
-    expect(url).toBe(apiRoot + '/raw-data/' + meta.id)
+    expect(url).toBe(`${TEST_ORIGIN}/api/${protocol}/raw-data/${meta.id}`)
     expect(init?.method).toBe('PUT')
     expect(init?.redirect).toBe('error')
     const wire = new Request(url, init)
@@ -380,6 +431,20 @@ describe('EarApi（仅模拟请求）', () => {
     const file = parts.get('file') as File
     expect(file.name).toBe(meta.file_name)
     expect(Buffer.from(await file.arrayBuffer())).toEqual(bytes)
+  })
+  it('dev0-3 的请求失败时不改投其他协议，不在已公布的其他前缀上重发', async () => {
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ...instance, api_versions: ['dev0-2', 'dev0-3'] }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    const api = new EarApi(request)
+    await api.info()
+    await expect(api.upload(token, meta, path)).rejects.toMatchObject({ status: 404 })
+    expect(api.protocol).toBe('dev0-3')
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      `${TEST_ORIGIN}/info`,
+      `${TEST_ORIGIN}/api/dev0-3/raw-data/${meta.id}`,
+    ])
   })
   it('409 不自动重试且不泄露服务器文案', async () => {
     const request = vi.fn<typeof fetch>().mockResolvedValue(problem(409, 'raw-data-conflict'))

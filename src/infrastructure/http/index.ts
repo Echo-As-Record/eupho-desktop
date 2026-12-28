@@ -1,4 +1,7 @@
 import { openAsBlob } from 'node:fs'
+import { webAccessResult, webCall, webCatalog, webRejection, WebRejection } from './web-apps'
+import { readWebAttachment } from './web-attachment'
+import type { AppListing, WebApp } from '../../contracts/apps'
 import { receiveFile, remoteItem, remotePage } from './remote'
 import {
   accessBody,
@@ -36,6 +39,9 @@ import {
 } from './transport'
 import type { ErrorCode } from '../../contracts/errors'
 import {
+  apiProtocols,
+  isNewerProtocol,
+  isProtocol,
   TEST_INSTANCE,
   TEST_ORIGIN,
   type Info,
@@ -47,7 +53,6 @@ import {
   type User,
 } from '../../contracts/desktop'
 
-const version = 'dev0-2'
 const grantPath = '/users/me/module-grants'
 const settingsPrefix = '/users/me/module-settings/'
 const problems = 'https://example.com/problems/'
@@ -259,6 +264,7 @@ function apiSender(target: TransportTarget, adapter: RequestTransport | typeof f
     appSlot?: AppSlot,
   ) {
     const appCall = path === '/app-calls'
+    const webCallRequest = appCall && target.protocol === 'dev0-3'
     const personalSettings = path.startsWith(settingsPrefix)
     const app =
       personalSettings ||
@@ -267,7 +273,7 @@ function apiSender(target: TransportTarget, adapter: RequestTransport | typeof f
       path.startsWith('/modules/') ||
       path.startsWith(grantPath)
     const upload = method === 'PUT' && path.startsWith('/raw-data/')
-    if (app && target.protocol !== version)
+    if (app && target.protocol === 'dev0-1')
       throw new ApiError('当前服务器只支持旧版资料接口，无法使用应用。', false, 'app-unavailable')
     if (app && (typeof token !== 'string' || !token))
       throw new ApiError('请登录后再访问应用。', false, 'session')
@@ -277,7 +283,10 @@ function apiSender(target: TransportTarget, adapter: RequestTransport | typeof f
       headers.set('Authorization', `Bearer ${token}`)
     }
     if (typeof body === 'string') headers.set('Content-Type', 'application/json')
-    const timeout = AbortSignal.timeout(upload || fileSink ? 20 * 60_000 : 15_000)
+    const appDownload = app && !!fileSink
+    const timeout = AbortSignal.timeout(
+      appDownload ? (appCall ? 30_000 : 60_000) : upload || fileSink ? 20 * 60_000 : 15_000,
+    )
     const signal = cancel ? AbortSignal.any([timeout, cancel]) : timeout
     let response: Response
     try {
@@ -305,10 +314,19 @@ function apiSender(target: TransportTarget, adapter: RequestTransport | typeof f
         if (mime === 'application/problem+json') {
           // Status and Retry-After survive even when the optional problem body
           // is interrupted. Never infer revocation from a bare 401.
-          const error = await readObject(response, 64 * 1024, false, app).catch(() => null)
+          const error = await readObject(
+            response,
+            webCallRequest && response.status === 422 ? 256 * 1024 : 64 * 1024,
+            false,
+            app,
+          ).catch(() => null)
           if (error?.status === response.status) {
             type = error.type
             permission = error.permission_request
+            if (webCallRequest && response.status === 422 && type === problems + 'app-error') {
+              const rejection = webRejection(error.app_error)
+              if (rejection) throw rejection
+            }
           }
         } else await response.body?.cancel().catch(() => undefined)
         const failure = problem(response, type, token !== undefined, path)
@@ -329,7 +347,10 @@ function apiSender(target: TransportTarget, adapter: RequestTransport | typeof f
         throw failure
       }
       if (fileSink) {
-        if (response.status !== 200 || !response.body) invalid()
+        if (response.status !== 200 || !response.body) {
+          await response.body?.cancel().catch(() => undefined)
+          invalid()
+        }
         await fileSink(response, signal)
         return {}
       }
@@ -342,13 +363,17 @@ function apiSender(target: TransportTarget, adapter: RequestTransport | typeof f
         mime !== 'application/json' ||
         (path === '/auth/register'
           ? response.status !== 201
-          : response.status !== 200 && !(upload && response.status === 201) && !accepted)
+          : response.status !== 200 &&
+            !(upload && response.status === 201) &&
+            !accepted &&
+            !(webCallRequest && response.status === 202))
       ) {
         await response.body?.cancel()
         invalid()
       }
-      const limit =
-        app && path.includes('/resources/')
+      const limit = webCallRequest
+        ? 256 * 1024
+        : app && path.includes('/resources/')
           ? 128 * 1024
           : app || path.startsWith('/raw-data?')
             ? 1024 * 1024
@@ -367,6 +392,12 @@ function apiSender(target: TransportTarget, adapter: RequestTransport | typeof f
       return data
     } catch (error) {
       if (cancel?.aborted) throw new ApiError('已停止传输，在途请求可能已送达。', false, 'paused')
+      if (appDownload && timeout.aborted)
+        throw new ApiError(
+          appCall ? '请求超时，结果尚未确认。' : '下载应用资源包超时。',
+          false,
+          'timeout',
+        )
       // A malformed 2xx could follow a committed replacement. Do not treat it
       // as an upload receipt failure, nor offer a transparent replay.
       if (personalSettings && method === 'PUT' && response.ok) unknownSettingsResult()
@@ -393,8 +424,8 @@ async function readInfo(send: ReturnType<typeof apiSender>): Promise<Info> {
 }
 
 export function preferredProtocol(info: Pick<Info, 'api_versions'>): InstanceBinding['protocol'] {
-  if (info.api_versions.includes(version)) return version
-  if (info.api_versions.includes('dev0-1')) return 'dev0-1'
+  const version = apiProtocols.find((protocol) => info.api_versions.includes(protocol))
+  if (version) return version
   throw new InstanceMismatch('当前服务器不支持所需的 API 版本。')
 }
 
@@ -404,7 +435,7 @@ export async function discoverInstance(
 ): Promise<Info> {
   const endpoint: Endpoint =
     typeof origin === 'string' ? { channel: 'https', address: origin } : origin
-  const protocol = typeof request === 'function' ? version : request.target.protocol
+  const protocol = typeof request === 'function' ? apiProtocols[0] : request.target.protocol
   return readInfo(apiSender({ ...endpoint, instanceId: null, protocol }, request))
 }
 
@@ -416,14 +447,11 @@ export class EarApi {
     target: InstanceBinding | BoundTarget = {
       origin: TEST_ORIGIN,
       instanceId: TEST_INSTANCE,
-      protocol: version,
+      protocol: 'dev0-2',
     },
-    private readonly onUpgrade?: () => void,
+    private readonly onUpgrade?: (protocol: InstanceBinding['protocol']) => void,
   ) {
-    if (
-      (target.protocol !== version && target.protocol !== 'dev0-1') ||
-      !uuid7.test(target.instanceId)
-    )
+    if (!isProtocol(target.protocol) || !uuid7.test(target.instanceId))
       throw new InstanceMismatch('服务器绑定无效。')
     this.target =
       'origin' in target
@@ -447,14 +475,11 @@ export class EarApi {
       throw new InstanceMismatch('目标服务实例不匹配，已停止连接。')
     // The existing binding may move forward only after anonymous discovery on
     // the same origin and instance. Never renegotiate in response to a 404.
-    if (
-      this.protocol === 'dev0-1' &&
-      preferredProtocol(info) === version &&
-      typeof this.request === 'function'
-    ) {
-      const next = { ...this.target, protocol: version } as const
+    const protocol = preferredProtocol(info)
+    if (isNewerProtocol(protocol, this.protocol) && typeof this.request === 'function') {
+      const next = { ...this.target, protocol }
       const send = apiSender(next, this.request)
-      this.onUpgrade?.()
+      this.onUpgrade?.(protocol)
       this.target = next
       this.send = send
     }
@@ -532,8 +557,9 @@ export class EarApi {
       throw new ApiError('无法确认处理器授权结果，请刷新核对。', false, 'integrity')
   }
 
-  async apps(token: string): Promise<AppModule[]> {
-    return appDirectory(await this.send('/modules', 'GET', token))
+  async apps(token: string): Promise<AppListing[]> {
+    const parse = this.protocol === 'dev0-3' ? webCatalog : appDirectory
+    return parse(await this.send('/modules', 'GET', token))
   }
 
   async appGrants(token: string): Promise<AppGrant[]> {
@@ -595,7 +621,7 @@ export class EarApi {
     await this.send(path, 'DELETE', token)
   }
 
-  async appInfo(token: string, id: string): Promise<AppModule> {
+  async appInfo(token: string, id: string): Promise<AppListing> {
     moduleId(id)
     const found = (await this.apps(token)).find((m) => m.id === id)
     if (found) return found
@@ -607,6 +633,7 @@ export class EarApi {
 
   async appPage(token: string, app: AppModule, variant: 'desktop' | 'default'): Promise<unknown> {
     if (
+      this.protocol === 'dev0-3' ||
       !app.enabled ||
       app.role !== 'app' ||
       (variant !== 'desktop' && variant !== 'default') ||
@@ -621,17 +648,80 @@ export class EarApi {
     )
   }
 
-  async appAccess(token: string, app: AppModule, policy: AppPolicy): Promise<AppModule> {
+  async appAccess(token: string, app: AppListing, policy: AppPolicy): Promise<AppListing> {
+    if ('frontend' in app !== (this.protocol === 'dev0-3')) invalid()
     const path = `${grantPath}/${moduleId(app.id)}`
     const request = accessBody(app, policy)
     const body = JSON.stringify(request)
     if (Buffer.byteLength(body) > 16 * 1024)
       throw new ApiError('应用授权请求过大。', false, 'invalid-input')
-    return accessResult(await this.send(path, 'PUT', token, body), app, request)
+    const saved = await this.send(path, 'PUT', token, body)
+    return 'frontend' in app
+      ? webAccessResult(saved, app, request)
+      : accessResult(saved, app, request)
   }
 
   async appCall(token: string, call: AppCall, slot?: AppSlot): Promise<unknown> {
+    if (this.protocol === 'dev0-3') invalid()
     return this.send('/app-calls', 'POST', token, appBody(call, slot), undefined, undefined, slot)
+  }
+
+  async frontend(token: string, app: WebApp, cancel: AbortSignal) {
+    const { entry, frontend } = app
+    if (
+      this.protocol !== 'dev0-3' ||
+      !app.enabled ||
+      !frontend ||
+      (entry !== 'desktop' && entry !== 'default') ||
+      !Number.isSafeInteger(frontend.size) ||
+      frontend.size < 1 ||
+      frontend.size > 32 * 1024 * 1024
+    )
+      invalid()
+    const path = `/modules/${moduleId(app.id)}/frontends/${revision(app.app_revision)}/${entry}`
+    const zip = await this.webAttachment(token, cancel, { path, frontend })
+    return new Uint8Array(zip.buffer)
+  }
+
+  private async webAttachment(
+    token: string,
+    signal: AbortSignal,
+    source: { path: string; frontend: { size: number } } | { call: string },
+  ) {
+    let file: Awaited<ReturnType<typeof readWebAttachment>> | undefined
+    const zip = 'frontend' in source
+    await this.send(
+      zip ? source.path : '/app-calls',
+      zip ? 'GET' : 'POST',
+      token,
+      zip ? undefined : source.call,
+      signal,
+      async (response, combined) => {
+        file = await readWebAttachment(response, combined, zip ? source.frontend : undefined)
+      },
+    )
+    if (!file) invalid()
+    return file
+  }
+
+  async webInvoke(
+    token: string,
+    app: WebApp,
+    method: string,
+    args: unknown,
+    signal: AbortSignal,
+    binary = false,
+  ) {
+    if (this.protocol !== 'dev0-3') invalid()
+    const call = webCall(app, method, args, binary)
+    try {
+      if (binary) return { attachment: await this.webAttachment(token, signal, { call }) }
+      return { value: await this.send('/app-calls', 'POST', token, call, signal) }
+    } catch (error) {
+      // Business errors are also results: recheck the active page and grants before delivery.
+      if (error instanceof WebRejection) return { appError: error.appError }
+      throw error
+    }
   }
 
   async list(token: string, userId: number, cursor?: string) {

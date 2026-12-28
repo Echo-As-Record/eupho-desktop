@@ -81,9 +81,11 @@ it('同实例升级协议不改上传授权，重启后不能降级或跨版本�
   expect(() =>
     settings.ensureInstance('https://alias.example.org', first.instanceId, 'dev0-2'),
   ).toThrow(StorageError)
-  expect(() => settings.upgradeInstance(origin, elsewhere.instanceId)).toThrow(StorageError)
+  expect(() => settings.upgradeInstance(origin, elsewhere.instanceId, 'dev0-3')).toThrow(
+    StorageError,
+  )
   expect(settings.instance(origin)).toEqual(first)
-  settings.upgradeInstance(origin, account.instanceId)
+  settings.upgradeInstance(origin, account.instanceId, 'dev0-2')
   settings = new Settings(db)
   expect(settings.selectedInstance(first)).toEqual({ ...first, protocol: 'dev0-2' })
   expect(settings.autoUpload(account, 'file-import')).toBe(true)
@@ -92,12 +94,25 @@ it('同实例升级协议不改上传授权，重启后不能降级或跨版本�
     settings.ensureInstance('https://alias.example.org', first.instanceId, 'dev0-1'),
   ).toThrow(StorageError)
   expect(settings.instance(origin)?.protocol).toBe('dev0-2')
+  settings.upgradeInstance(origin, account.instanceId, 'dev0-3')
+  settings = new Settings(db)
+  expect(settings.selectedInstance(first)).toEqual({ ...first, protocol: 'dev0-3' })
+  expect(settings.autoUpload(account, 'file-import')).toBe(true)
+  expect(() => settings.upgradeInstance(origin, account.instanceId, 'dev0-2')).toThrow(StorageError)
+  expect(() => settings.upgradeInstance(origin, account.instanceId, 'dev0-10' as 'dev0-3')).toThrow(
+    StorageError,
+  )
+  expect(() => settings.selectInstance(origin, account.instanceId, 'dev0-2')).toThrow(StorageError)
+  expect(() =>
+    settings.ensureInstance('https://alias.example.org', first.instanceId, 'dev0-1'),
+  ).toThrow(StorageError)
+  expect(settings.instance(origin)?.protocol).toBe('dev0-3')
 })
 
 it('唯一选定的目标跨启动保留，拒绝其他主机冒用既有实例 ID', () => {
   const first = settings.ensureInstance(origin, account.instanceId, 'dev0-1')
   expect(settings.selectedInstance(first)).toEqual(first)
-  const next = settings.selectInstance('https://next.example.org', elsewhere.instanceId)
+  const next = settings.selectInstance('https://next.example.org', elsewhere.instanceId, 'dev0-3')
   expect(() => settings.selectInstance('https://alias.example.org', account.instanceId)).toThrow(
     StorageError,
   )

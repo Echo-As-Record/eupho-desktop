@@ -12,6 +12,15 @@ import type {
 } from './apps'
 export const TEST_ORIGIN = 'https://vps-hw.hangjuan.cn:20002'
 export const TEST_INSTANCE = '01a2876b-0107-700f-a334-300d288c7b2c'
+// In preference order; the server's list order and software version are not authoritative.
+export const apiProtocols = ['dev0-3', 'dev0-2', 'dev0-1'] as const
+export type ApiProtocol = (typeof apiProtocols)[number]
+export function isProtocol(value: unknown): value is ApiProtocol {
+  return apiProtocols.some((protocol) => protocol === value)
+}
+export function isNewerProtocol(candidate: ApiProtocol, current: ApiProtocol) {
+  return apiProtocols.indexOf(candidate) < apiProtocols.indexOf(current)
+}
 export type User = { id: number; username: string; display_name: string; is_admin: boolean }
 export type Info = {
   instance_id: string
@@ -172,7 +181,7 @@ export interface DesktopBridge {
     change: SettingsChange,
   ): Promise<Reply<PersonalSettings>>
   appRemove(moduleId: string, grantRevision: string): Promise<Reply<void>>
-  appOpen(moduleId: string): Promise<Reply<AppView>>
+  appOpen(moduleId: string, revision: string): Promise<Reply<AppView | null>>
   appChange(
     moduleId: string,
     delivery: string,

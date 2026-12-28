@@ -1,0 +1,38 @@
+:root {
+  color-scheme: light;
+  --eupho-color-background: #fff;
+  --eupho-color-surface: #fff;
+  --eupho-color-text: #23262c;
+  --eupho-color-text-secondary: #6b707b;
+  --eupho-color-border: #e6e8ec;
+  --eupho-color-primary: #0b795e;
+  --eupho-color-on-primary: #fff;
+  --eupho-color-focus: #08765d;
+  --eupho-color-danger: #c33732;
+  --eupho-font-family: system-ui, sans-serif;
+  --eupho-font-size-body: 14px;
+  --eupho-font-size-heading: 19px;
+  --eupho-line-height: 1.55;
+  --eupho-spacing-sm: 8px;
+  --eupho-spacing-md: 16px;
+  --eupho-page-padding: 20px;
+  --eupho-radius-md: 8px;
+  --eupho-control-height: 36px;
+  background: var(--eupho-color-background);
+  color: var(--eupho-color-text);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --eupho-color-background: #1b1c20;
+    --eupho-color-surface: #24262c;
+    --eupho-color-text: #f0f1f3;
+    --eupho-color-text-secondary: #a5aab3;
+    --eupho-color-border: #34363c;
+    --eupho-color-primary: #78d7b7;
+    --eupho-color-on-primary: #15161a;
+    --eupho-color-focus: #78d7b7;
+    --eupho-color-danger: #ff9791;
+  }
+}

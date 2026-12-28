@@ -4,7 +4,7 @@ import { fileImport } from '../../collectors/file-import'
 import { microphone } from '../../collectors/microphone'
 import { WavRecorder } from '../../infrastructure/audio'
 import { build, environmentFor, profileFor } from './environment'
-import { type DesktopBridge, type Snapshot } from '../../contracts/desktop'
+import { isNewerProtocol, type DesktopBridge, type Snapshot } from '../../contracts/desktop'
 import {
   ApiError,
   EarApi,
@@ -19,6 +19,7 @@ import { CaptureError, CaptureHost } from '../../modules/capture'
 import { Identity, SessionError } from '../../modules/identity'
 import { TransferError } from '../../modules/transfer'
 import { transferActions } from './transfers'
+import { WebWindow } from './web-window'
 import { validCredentials, validForm, validRegistration } from '../ipc/validation'
 import { libraryActions, libraryScope } from './library'
 import { requireId, LibraryError } from '../../modules/raw-data'
@@ -48,7 +49,10 @@ export async function registerDesktop(
   }
   function bind(binding: InstanceBinding) {
     const { origin, instanceId } = binding
-    const api = new EarApi(fetch, binding, () => settings.upgradeInstance(origin, instanceId))
+    const api = new EarApi(fetch, binding, (protocol) => {
+      if (target.api !== api) throw new SessionError('服务协议已变化，请重新核对。')
+      settings.upgradeInstance(origin, instanceId, protocol)
+    })
     const deviceId = store.deviceId
     const identity = new Identity(api, deviceId, instanceId, {
       read: () => credentials.loadSession(origin, instanceId, deviceId)?.login ?? null,
@@ -87,14 +91,17 @@ export async function registerDesktop(
       })
       return result.response === 1 && current() === win && !win.isDestroyed()
     }
+    const web = new WebWindow(identity, api)
     return {
       origin,
       environment: environmentFor(origin, instanceId),
       api,
       identity,
       processors: new ProcessorHost(identity, api, confirm),
+      web,
       apps: new AppHost(identity, {
         api,
+        invalidateAccess: (id) => web.close(id),
         ticket: uuid7,
         available: () => drafts.available(),
         draft(scope, input) {
@@ -163,6 +170,7 @@ export async function registerDesktop(
   let restorePending = true
   let preview: InstanceBinding | null = null
   const reset = () => {
+    target.web.close()
     target.apps.reset()
     target.transfer.suspend()
     target.identity.lock()
@@ -226,18 +234,18 @@ export async function registerDesktop(
       if (
         prior &&
         (prior.instanceId !== pending.instanceId ||
-          (prior.protocol === 'dev0-2' && pending.protocol !== 'dev0-2'))
+          isNewerProtocol(prior.protocol, pending.protocol))
       )
         throw new SessionError('已确认的服务器身份或协议发生变化。')
       const next = bind(pending)
       await next.identity.connect()
       if (current() !== window) throw new SessionError('窗口已关闭。')
       settings.ensureInstance(pending.origin, pending.instanceId, next.api.protocol)
-      if (next.api.protocol === 'dev0-2')
-        settings.upgradeInstance(pending.origin, pending.instanceId)
+      settings.upgradeInstance(pending.origin, pending.instanceId, next.api.protocol)
       settings.selectInstance(pending.origin, pending.instanceId, next.api.protocol)
       credentials.forgetSession()
       target.transfer.suspend()
+      target.web.close()
       target = next
       capture.clear()
       return state()
@@ -261,6 +269,7 @@ export async function registerDesktop(
         throw new SessionError(
           '用户名需为 3–32 位英文字母、数字、短横线或下划线，以字母或数字开头。密码需为 8–128 个字符。',
         )
+      target.web.close()
       target.apps.reset()
       capture.clear()
       preview = null
@@ -269,6 +278,7 @@ export async function registerDesktop(
     },
     logout: async (_window, localOnly) => {
       if (typeof localOnly !== 'boolean') throw new SessionError('退出参数无效。')
+      target.web.close()
       target.apps.reset()
       target.transfer.suspend()
       capture.clear()
@@ -370,12 +380,17 @@ export async function registerDesktop(
     processorSettings: (_w, id, version) => target.processors.settings(id, version),
     saveProcessorSettings: (_w, id, version, change) =>
       target.processors.saveSettings(id, version, change),
-    appsList: () => target.apps.list(),
-    appGrants: () => target.apps.grants(),
+    appsList: () => target.web.reconcile(target.apps.list()),
+    appGrants: () => target.web.reconcile(target.apps.grants()),
     appSettings: (_w, id, revision) => target.apps.settings(id, revision),
     saveAppSettings: (_w, id, revision, change) => target.apps.saveSettings(id, revision, change),
     appRemove: (_w, id, revision) => target.apps.remove(id, revision),
-    appOpen: (_w, id) => target.apps.open(id),
+    appOpen: async (window, id, revision) => {
+      if (target.api.protocol !== 'dev0-3') return target.apps.open(id)
+      target.apps.reset()
+      await target.web.open(window, id, revision)
+      return null
+    },
     appChange: (_w, id, delivery, policy, action) =>
       target.apps.change(id, delivery, policy, action),
     appCall: (_w, ticket, request) => target.apps.call(ticket, request),
@@ -386,6 +401,7 @@ export async function registerDesktop(
   let ticking = false
   const idle = () => !busy && !capture.recording && !!current() && !restorePending
   setInterval(() => {
+    if (!target.identity.user || target.identity.status.offline) target.web.close()
     if (!target.identity.user) target.transfer.cancelDownload()
     if (ticking || !idle()) return
     ticking = true
@@ -458,6 +474,7 @@ export async function registerDesktop(
         if (current() !== window) reset()
         const result = publicFailure(error)
         if (!target.identity.user) {
+          target.web.close()
           target.transfer.suspend()
           target.apps.reset()
         }
@@ -470,6 +487,8 @@ export async function registerDesktop(
   }
   return {
     reset,
+    hasWeb: () => target.web.isOpen,
+    closeWeb: () => target.web.requestClose(),
     awaitMicStop: () => capture.awaitStop(),
     recording: () => capture.recording,
     shutdown: () =>

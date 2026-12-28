@@ -1,4 +1,4 @@
-name: Desktop checks
+name: Desktop Windows
 
 on:
   pull_request:
@@ -11,12 +11,9 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  verify_windows:
+    name: verify (windows-latest)
+    runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -30,29 +27,21 @@ jobs:
       - run: npm run check
 
   package:
-    needs: verify
+    needs: verify_windows
     # A rerun keeps the original event, ref, SHA and run ID. A dispatch is not a push.
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      !github.event.deleted && needs.verify.result == 'success'
+      !github.event.deleted && needs.verify_windows.result == 'success'
     permissions:
       contents: read
       actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            target: macos-arm64
-          - os: windows-latest
-            target: windows-x64
-    runs-on: ${{ matrix.os }}
+    # Mac installers are built locally from the same main SHA, not on hosted runners.
+    runs-on: windows-latest
     timeout-minutes: 30
     env:
-      ARTIFACT_NAME: Eupho-Desktop-${{ matrix.target }}-${{ github.sha }}
+      ARTIFACT_NAME: Eupho-Desktop-windows-x64-${{ github.sha }}
     steps:
-      # Check inside each job: a single-job rerun can reuse stale upstream outputs.
-      - name: Check for a previous upload of this platform
+      - name: Check for a previous Windows upload
         id: plan
         uses: actions/github-script@v8
         with:
@@ -94,7 +83,5 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           path: |
-            release/Eupho-Desktop-*.zip
-            release/Eupho-Desktop-*.dmg
             release/Eupho-Desktop-*.exe
             release/SHA256SUMS
