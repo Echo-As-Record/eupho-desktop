@@ -1,0 +1,137 @@
+.personal-settings {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  width: min(540px, 92vw);
+  max-height: min(82dvh, 690px);
+  padding: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.personal-settings[open],
+.personal-settings form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.personal-settings::backdrop {
+  background: #131c293b;
+}
+.personal-heading,
+.personal-field,
+.personal-actions,
+.personal-settings [role='alert']:has(button) {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+}
+.personal-heading,
+.personal-discard {
+  padding: 18px 22px;
+}
+.personal-heading {
+  border-bottom: 1px solid var(--line);
+}
+.personal-heading > div {
+  max-height: 19dvh;
+  overflow: auto;
+}
+.personal-heading h2 {
+  font-size: 19px;
+}
+.personal-heading small {
+  margin: 0 0 2px;
+}
+.personal-settings fieldset {
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+  border: none;
+}
+.personal-scroll {
+  padding: 4px 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.personal-scroll > p {
+  padding: 16px 0;
+  font-size: 13px;
+}
+.personal-field,
+.personal-toggle {
+  margin: 0;
+  padding: 18px 0;
+  border: 0;
+}
+.personal-field > div {
+  min-width: 0;
+}
+.personal-settings fieldset > * + * {
+  border-top: 1px solid var(--line);
+}
+.personal-settings label {
+  font-size: 14px;
+  margin: 0;
+  cursor: pointer;
+}
+.personal-field small,
+.personal-toggle small {
+  white-space: pre-wrap;
+  margin-top: 3px;
+}
+.personal-field :is(input, select) {
+  width: 40%;
+  min-width: 140px;
+  flex: none;
+  padding: 7px 9px;
+  text-overflow: ellipsis;
+}
+.personal-field:has(textarea) {
+  display: block;
+}
+.personal-field textarea {
+  margin-top: 9px;
+  min-height: 64px;
+  max-height: 200px;
+  resize: vertical;
+}
+.personal-settings .personal-issue {
+  color: var(--danger);
+}
+.personal-settings [aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.personal-settings [role='alert'],
+.personal-settings [role='status'] {
+  margin: 12px 0;
+}
+.personal-settings form > [role] {
+  margin: 4px 22px 14px;
+}
+.personal-settings .personal-compare {
+  color: var(--amber);
+  background: var(--warning);
+}
+.personal-compare p {
+  color: inherit;
+  margin-top: 3px;
+}
+.personal-latest bdi {
+  color: var(--ink);
+}
+.personal-actions {
+  padding: 14px 22px;
+  gap: 9px;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+}
+.personal-actions .link {
+  margin-right: auto;
+}
+.personal-actions button,
+.personal-settings [role='alert'] button {
+  font-size: 13px;
+}
