@@ -1,4 +1,4 @@
-import { BrowserWindow, session } from 'electron'
+import { type BrowserWindow, session, WebContentsView } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { ApiError, type EarApi } from '../../infrastructure/http'
@@ -6,6 +6,7 @@ import { unpackFrontend } from '../../infrastructure/web-bundle'
 import { AppError, trustedFrontend } from '../../modules/apps'
 import { SessionError, type Identity } from '../../modules/identity'
 import type { AppGrant, AppSummary, WebApp } from '../../contracts/apps'
+import type { WebBounds, WebEvent, WebHandle } from '../../contracts/desktop'
 import { bindWebLifecycle } from './web-lifecycle'
 
 const base = 'eupho-app://bundle/'
@@ -20,11 +21,7 @@ const resources = new Map([
 const csp =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; frame-src 'none'; worker-src 'none'"
 
-function isolatedWindow(
-  parent: BrowserWindow,
-  app: WebApp,
-  files: ReadonlyMap<string, Uint8Array>,
-) {
+function isolatedView(files: ReadonlyMap<string, Uint8Array>) {
   const partition = session.fromPartition(`web-${randomUUID()}`, { cache: false })
   partition.setPermissionCheckHandler(() => false)
   partition.setPermissionRequestHandler((_wc, _permission, done) => done(false))
@@ -58,15 +55,7 @@ function isolatedWindow(
       },
     })
   })
-  const win = new BrowserWindow({
-    parent,
-    show: false,
-    width: 980,
-    height: 720,
-    minWidth: 390,
-    minHeight: 460,
-    title: `${app.id} · Eupho`,
-    autoHideMenuBar: true,
+  const view = new WebContentsView({
     webPreferences: {
       session: partition,
       preload: join(__dirname, '../preload/web.js'),
@@ -81,18 +70,48 @@ function isolatedWindow(
       spellcheck: false,
     },
   })
-  const wc = win.webContents
+  view.setVisible(false)
+  const wc = view.webContents
   wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   wc.setWindowOpenHandler(() => ({ action: 'deny' }))
   wc.on('will-frame-navigate', (e) => e.preventDefault())
   wc.on('will-redirect', (e) => e.preventDefault())
   wc.on('page-title-updated', (e) => e.preventDefault())
-  wc.once('render-process-gone', () => win.destroy())
-  win.once('closed', () => {
+  wc.once('destroyed', () => {
     partition.protocol.unhandle('eupho-app')
     void partition.clearStorageData().catch(() => undefined)
   })
-  return win
+  return view
+}
+
+// The trusted desktop supplies CSS coordinates. Native child views use DIP, not
+// device pixels. Keep the host navigation and title bar outside the app surface.
+function place(parent: BrowserWindow, view: WebContentsView, bounds: unknown) {
+  if (!bounds || typeof bounds !== 'object') {
+    if (view.webContents.isFocused()) parent.webContents.focus()
+    return view.setVisible(false)
+  }
+  const { x, y, width, height } = bounds as WebBounds
+  if (
+    ![x, y, width, height].every(Number.isFinite) ||
+    x < 56 ||
+    y < 44 ||
+    width <= 0 ||
+    height <= 0
+  )
+    return view.setVisible(false)
+  const [w, h] = parent.getContentSize()
+  const zoom = parent.webContents.getZoomFactor()
+  const left = Math.ceil(x * zoom),
+    top = Math.ceil(y * zoom)
+  const right = Math.min(w!, Math.floor((x + width) * zoom))
+  const bottom = Math.min(h!, Math.floor((y + height) * zoom))
+  if (right <= left || bottom <= top) return view.setVisible(false)
+  view.setBounds({ x: left, y: top, width: right - left, height: bottom - top })
+  if (!view.getVisible()) {
+    view.setVisible(true)
+    view.webContents.focus()
+  }
 }
 
 function sameAccess(item: AppSummary, app: WebApp) {
@@ -106,13 +125,15 @@ function sameAccess(item: AppSummary, app: WebApp) {
   )
 }
 
-// One foreground page per desktop session. A new window gets a new in-memory
+// One foreground page per desktop session. A new view gets a new in-memory
 // origin partition and cannot inherit an old IPC handler or an in-flight reply.
-export class WebWindow {
+export class WebAppView {
   private active?: {
     controller: AbortController
     id: string
     app?: WebApp
+    ticket?: string
+    layout?: (bounds: unknown) => void
     requestClose?: () => Promise<boolean>
   }
   constructor(
@@ -123,6 +144,19 @@ export class WebWindow {
 
   get isOpen() {
     return !!this.active
+  }
+
+  layout(ticket: unknown, bounds: unknown) {
+    if (!this.active?.layout || this.active.ticket !== ticket) return false
+    this.active.layout(bounds)
+    return true
+  }
+
+  async leave(ticket: unknown) {
+    // A page can be invalidated between the open reply and mounting the slot.
+    if (!this.active) return true
+    if (!this.active.requestClose || this.active.ticket !== ticket) return false
+    return this.active.requestClose()
   }
 
   // User-initiated departure may be cancelled. Invalidation never waits on a page.
@@ -137,7 +171,7 @@ export class WebWindow {
   }
 
   async reconcile<T extends AppGrant | AppSummary>(list: Promise<T[]>) {
-    // A late directory response must not close a replacement window.
+    // A late directory response must not close a replacement view.
     const controller = this.active?.controller
     const items = await list
     const app = this.active?.app
@@ -158,7 +192,7 @@ export class WebWindow {
       throw new AppError('请先连接服务器，刷新应用列表。')
     const account = this.identity.account()
     if (this.active && (!(await this.requestClose()) || this.active))
-      throw new AppError('已取消打开新窗口。', 'denied')
+      throw new AppError('已取消切换应用。', 'denied')
     const controller = new AbortController()
     const { signal } = controller
     // Also invalidate an open that is still verifying the session or loading the directory.
@@ -226,15 +260,43 @@ export class WebWindow {
         }
         throw error
       })
-    guard()
-    const win = isolatedWindow(parent, app, files)
-    const wc = win.webContents
+    let view: WebContentsView
+    try {
+      guard()
+      view = isolatedView(files)
+    } catch (error) {
+      controller.abort()
+      throw error
+    }
+    const wc = view.webContents
+    const webTicket = randomUUID()
+    const handle: WebHandle = { webTicket, title: '', dirty: false }
+    const send = (event: WebEvent) => {
+      if (!parent.isDestroyed() && !parent.webContents.isDestroyed())
+        parent.webContents.send('ear:webEvent', event)
+    }
     const valid = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) =>
       !signal.aborted &&
       event.sender === wc &&
       event.senderFrame === wc.mainFrame &&
       wc.getURL() === page
-    this.active.requestClose = bindWebLifecycle(win, id, controller, valid)
+    const closed = () => controller.abort()
+    parent.once('closed', closed)
+    wc.once('render-process-gone', () => controller.abort('crash'))
+    wc.once('destroyed', () => controller.abort('crash'))
+    this.active.requestClose = bindWebLifecycle(
+      parent,
+      view,
+      id,
+      controller,
+      valid,
+      (title, dirty) => {
+        handle.title = title
+        handle.dirty = dirty
+        send({ ...handle, kind: 'status' })
+      },
+      () => send({ webTicket, kind: 'search' }),
+    )
     const ready = new Promise<void>((resolve) => {
       wc.ipc.on('web:ready', (event) => {
         if (valid(event)) resolve()
@@ -244,11 +306,21 @@ export class WebWindow {
     signal.addEventListener(
       'abort',
       () => {
-        if (!win.isDestroyed()) win.destroy()
+        parent.off('closed', closed)
+        if (!parent.isDestroyed()) parent.contentView.removeChildView(view)
+        if (!wc.isDestroyed()) wc.close({ waitForBeforeUnload: false })
+        send({
+          webTicket,
+          kind:
+            signal.reason === 'closed'
+              ? 'closed'
+              : signal.reason === 'crash'
+                ? 'crash'
+                : 'invalidated',
+        })
       },
       { once: true },
     )
-    win.once('closed', () => controller.abort())
     let pending = 0
     let receiving = false
     wc.ipc.handle('web:call', async (event, method: unknown, args: unknown, binary: unknown) => {
@@ -319,12 +391,15 @@ export class WebWindow {
     })
     const timer = setTimeout(() => controller.abort(), 10000)
     try {
-      await Promise.all([win.loadURL(page), ready])
+      parent.contentView.addChildView(view)
+      await Promise.all([wc.loadURL(page), ready])
       guard()
       wc.on('did-start-navigation', (_event, _url, inPlace, main) => {
         if (main && !inPlace) controller.abort()
       })
-      win.show()
+      this.active.ticket = webTicket
+      this.active.layout = (bounds) => place(parent, view, bounds)
+      return handle
     } catch {
       controller.abort()
       throw new AppError('应用启动未完成，请重新打开。', 'app-unavailable')

@@ -1,14 +1,17 @@
-import { dialog, type BrowserWindow } from 'electron'
+import { dialog, type BrowserWindow, type WebContentsView } from 'electron'
 
 // Host-initiated, per-window hints only. A renderer can consume a back request,
 // but it never gets the authority to approve, postpone or veto destruction.
 export function bindWebLifecycle(
   win: BrowserWindow,
+  view: WebContentsView,
   id: string,
   controller: AbortController,
   valid: (event: Electron.IpcMainEvent) => boolean,
+  status: (title: string, dirty: boolean) => void,
+  search: () => void,
 ) {
-  const wc = win.webContents
+  const wc = view.webContents
   const { signal } = controller
   let dirty = false
   let title = ''
@@ -16,13 +19,10 @@ export function bindWebLifecycle(
   let reply: ((handled: boolean | null) => void) | undefined
   let closing: Promise<boolean> | undefined
 
-  function updateTitle() {
-    win.setTitle(`${id} · Eupho${dirty ? ' · 未保存' : ''}${title ? ` — ${title}` : ''}`)
-  }
   wc.ipc.on('web:dirty', (event, value: unknown) => {
     if (!valid(event) || typeof value !== 'boolean' || dirty === value) return
     dirty = value
-    updateTitle()
+    status(title, dirty)
   })
   wc.ipc.on('web:title', (event, value: unknown) => {
     if (
@@ -33,7 +33,7 @@ export function bindWebLifecycle(
     )
       return
     title = Array.from(value.trim()).slice(0, 80).join('')
-    updateTitle()
+    status(title, dirty)
   })
   wc.ipc.on('web:ack', (event, serial: unknown, handled: unknown) => {
     if (valid(event) && serial === sequence && typeof handled === 'boolean') reply?.(handled)
@@ -73,7 +73,7 @@ export function bindWebLifecycle(
       })
       if (response !== 1 || signal.aborted) return false
     }
-    controller.abort()
+    controller.abort('closed')
     return true
   }
 
@@ -89,20 +89,20 @@ export function bindWebLifecycle(
     return closing
   }
   function back() {
-    if (signal.aborted || closing || reply) return
+    if (signal.aborted || closing || reply || !view.getVisible()) return
     void notify('backrequest').then((handled) => {
       if (!handled && !closing && !signal.aborted) void requestClose()
     })
   }
-  win.on('close', (event) => {
-    if (signal.aborted) return
-    event.preventDefault()
-    void requestClose()
-  })
   wc.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown' || input.isComposing) return
+    if (input.type !== 'keyDown' || input.isComposing || !view.getVisible()) return
     const mac = process.platform === 'darwin'
     const primary = mac ? input.meta && !input.control : input.control && !input.meta
+    if (primary && !input.alt && !input.shift && input.key.toLowerCase() === 'k') {
+      event.preventDefault()
+      if (!input.isAutoRepeat) search()
+      return
+    }
     if (primary && !input.alt && ['+', '=', '-', '0'].includes(input.key)) {
       event.preventDefault()
       const step = input.key === '-' ? -1 : 1
@@ -121,14 +121,24 @@ export function bindWebLifecycle(
       if (!input.isAutoRepeat) back()
     }
   })
-  win.on('app-command', (event, command) => {
-    if (command === 'browser-backward') {
+  const commandBack = (event: Electron.Event, command: string) => {
+    if (command === 'browser-backward' && view.getVisible()) {
       event.preventDefault()
       back()
     }
-  })
-  win.on('swipe', (_event, direction) => {
+  }
+  const swipe = (_event: Electron.Event, direction: string) => {
     if (direction === 'left') back()
-  })
+  }
+  win.on('app-command', commandBack)
+  win.on('swipe', swipe)
+  signal.addEventListener(
+    'abort',
+    () => {
+      win.off('app-command', commandBack)
+      win.off('swipe', swipe)
+    },
+    { once: true },
+  )
   return requestClose
 }

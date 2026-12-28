@@ -34,13 +34,15 @@
 
 真实联调与 Windows 安装包请按[首发验收单](docs/webview-acceptance.md)另行记录。以下窗口测试不接入真实 Core。
 
+内嵌业务页通过 Playwright 上下文的 `page` 事件取得。用 Electron 的 `BrowserWindow.getAllWindows()` 确认只有主窗，核对 `WebContentsView` 边界随侧栏和窗口变化，旧票据不能隐藏或关闭新视图。查找、设置、账号菜单打开时视图隐藏，关闭后恢复且不重复 `ready()`。
+
 先 `npm run build`，再运行 `npm run test:e2e -- tests/e2e/web.spec.ts`。空模板使用内置于测试的 300 字节固定向量。Records 不进产品包也不在 CI 下载：按 [Server 固定归档说明](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8147498204)从 `4337995c2a36fc5beda624fff8da92ab522969a9` 生成 ZIP，核对 21989 字节与摘要，放入 `.cache/05a554a26b066abdb8e5cb6be0b3899bd57596b65b428d1c8f91804657766c23.zip` 后再运行。缺包时两条 Records 流程跳过，不能报告通过。所有窗口测试使用独立用户目录和模拟 HTTP；真实联调需另行授权。
 
-二进制接收：构建后执行 `npm run test:e2e -- tests/e2e/web-binary.spec.ts` 和 `npx vitest run tests/unit/web-attachment.test.ts`。[独立测试入口](tests/fixtures/web-binary.mjs)使用正式窗口、preload、身份和 HTTP 适配器，仅在该进程注入合成包准入和模拟响应。不要给空模板或 Records 加测试导出，也不要修改产品准入。确认 [T07 固定 PNG](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/docs/proposals/webview.md#验收清单与待决项) 的摘要、1×1 解码和对象 URL 释放，空 Blob 和 10,000,000 字节边界、错摘要、并发、关窗、切号、授权修订变化及发送零调用。超时由单测控制截止信号，不是实网计时。
+二进制接收：构建后执行 `npm run test:e2e -- tests/e2e/web-binary.spec.ts` 和 `npx vitest run tests/unit/web-attachment.test.ts`。[独立测试入口](tests/fixtures/web-binary.mjs)使用正式内嵌视图、preload、身份和 HTTP 适配器，仅在该进程注入合成包准入和模拟响应。不要给空模板或 Records 加测试导出，也不要修改产品准入。确认 [T07 固定 PNG](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/docs/proposals/webview.md#验收清单与待决项) 的摘要、1×1 解码和对象 URL 释放，空 Blob 和 10,000,000 字节边界、错摘要、并发、关闭页面、切号、授权修订变化及发送零调用。超时由单测控制截止信号，不是实网计时。
 
 T09：构建后运行 `npm run test:e2e -- tests/e2e/web.spec.ts tests/e2e/web-binary.spec.ts tests/e2e/microphone.spec.ts`。用 Electron `sendInputEvent` 触发宿主快捷键；取消 Playwright 默认浅色模拟后通过桌面设置切换主题，另用独立包在 `ready()` 前读取颜色。验证返回拦截、未保存时保留或放弃、主窗和客户端退出、打开新应用、退出账号、合成录音收尾。关闭确认使用响应替身；丢弃回执和模拟 `render-process-gone` 事件不等于真实卡死或崩溃。人工另验系统弹窗、真实中文输入法候选词、最大缩放布局、系统手势和异常退出，不用真实资料。
 
-T06、T10、T11：构建后运行 `npm run test:e2e -- tests/e2e/web-runtime.spec.ts`。[独立窗口回归](tests/e2e/web-runtime.spec.ts)在两个模拟实例、两个账号和两个应用间复用同一份 ZIP，核对每个新窗口的 localStorage、sessionStorage 与 IndexedDB。只尝试读取包内资源验证 `fetch` 被拒，不向公网发包；检查设备权限状态，不启用硬件。模拟写入已计数后回执流中断、复核失败、业务拒绝、乱序与旧页面迟到结果。另用[协议单测](tests/unit/web-attachment.test.ts)核对业务错误字段与 `202`。这些结果不能替代 Windows、独立 Core、系统网络行为及设备实测。
+T06、T10、T11：构建后运行 `npm run test:e2e -- tests/e2e/web-runtime.spec.ts`。[内嵌视图回归](tests/e2e/web-runtime.spec.ts)在两个模拟实例、两个账号和两个应用间复用同一份 ZIP，核对每个新视图的 localStorage、sessionStorage 与 IndexedDB。只尝试读取包内资源验证 `fetch` 被拒，不向公网发包；检查设备权限状态，不启用硬件。模拟写入已计数后回执流中断、复核失败、业务拒绝、乱序与旧页面迟到结果。另用[协议单测](tests/unit/web-attachment.test.ts)核对业务错误字段与 `202`。这些结果不能替代 Windows、独立 Core、系统网络行为及设备实测。
 
 ## 独立实验
 

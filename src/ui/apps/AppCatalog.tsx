@@ -182,32 +182,41 @@ export function AppCatalog({
   busy,
   inspect,
   configure,
+  managing = false,
 }: {
   catalog: ReturnType<typeof useCatalog>
   open: (app: AppSummary) => void
   busy: boolean
   inspect: string | null
   configure: (app: AppSummary) => void
+  managing?: boolean
 }) {
   const { items, grants, issue, pending, change, remove } = catalog
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState(inspect)
   const term = query.trim().toLowerCase()
-  const visible = items.filter((m) =>
-    [m.name, m.description, m.id].some((text) => text?.toLowerCase().includes(term)),
-  )
+  const visible = managing
+    ? items.filter((m) => m.id === inspect)
+    : items.filter((m) =>
+        [m.name, m.description, m.id].some((text) => text?.toLowerCase().includes(term)),
+      )
   const retained = grants.filter(
-    (g) => !items.some((app) => app.id === g.id && app.enabled) && g.id.includes(term),
+    (g) =>
+      (!managing || g.id === inspect) &&
+      !items.some((app) => app.id === g.id && app.enabled) &&
+      g.id.includes(term),
   )
   function group(enabled: boolean) {
     const list = visible.filter((app) => app.enabled === enabled)
     if (!list.length) return null
     return (
       <section className="catalog-group">
-        <h3>
-          {enabled ? '已添加' : '可添加'}
-          <span>{list.length}</span>
-        </h3>
+        {!managing && (
+          <h3>
+            {enabled ? '已添加' : '可添加'}
+            <span>{list.length}</span>
+          </h3>
+        )}
         {list.map((app) => {
           const grant = grants.find((g) => g.id === app.id)
           const disabled = busy || pending
@@ -235,32 +244,35 @@ export function AppCatalog({
                     <span>设置</span>
                   </button>
                 )}
-                {enabled ? (
+                {!managing &&
+                  (enabled ? (
+                    <button
+                      className="quiet"
+                      disabled={disabled || !!reason}
+                      onClick={() => open(app)}
+                    >
+                      打开
+                    </button>
+                  ) : (
+                    <button
+                      className="add-choice"
+                      disabled={disabled || !!reason}
+                      onClick={() => void change(app, 'add')}
+                    >
+                      <Icon name="plus" size={15} />
+                      添加到侧栏
+                    </button>
+                  ))}
+                {!managing && (
                   <button
-                    className="quiet"
-                    disabled={disabled || !!reason}
-                    onClick={() => open(app)}
+                    className="plain inspect"
+                    title={details ? '收起详情' : '查看详情与权限'}
+                    aria-expanded={details}
+                    onClick={() => setExpanded(details ? null : app.id)}
                   >
-                    打开
-                  </button>
-                ) : (
-                  <button
-                    className="add-choice"
-                    disabled={disabled || !!reason}
-                    onClick={() => void change(app, 'add')}
-                  >
-                    <Icon name="plus" size={15} />
-                    添加到侧栏
+                    {details ? '收起' : '详情与权限'} <Icon name="down" size={13} />
                   </button>
                 )}
-                <button
-                  className="plain inspect"
-                  title={details ? '收起详情' : '查看详情与权限'}
-                  aria-expanded={details}
-                  onClick={() => setExpanded(details ? null : app.id)}
-                >
-                  {details ? '收起' : '详情与权限'} <Icon name="down" size={13} />
-                </button>
               </div>
               {details && (
                 <div className="catalog-details">
@@ -307,16 +319,18 @@ export function AppCatalog({
   }
   return (
     <div className="app-catalog">
-      <div className="search">
-        <Icon name="search" />
-        <input
-          type="search"
-          aria-label="搜索应用"
-          placeholder="搜索应用"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </div>
+      {!managing && (
+        <div className="search">
+          <Icon name="search" />
+          <input
+            type="search"
+            aria-label="搜索应用"
+            placeholder="搜索应用"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+      )}
       {issue ? (
         <div role="alert">{issue}</div>
       ) : visible.length === 0 && retained.length === 0 ? (

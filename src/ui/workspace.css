@@ -376,6 +376,18 @@
 .content > :first-child {
   margin-top: 0;
 }
+.content:has(> .web-surface) {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.content > .web-surface {
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+}
 .content > [role='status'] {
   display: flex;
   align-items: center;

@@ -38,7 +38,7 @@ async function launch(
     await app.firstWindow()
     await run(app, async (other = false, userId = 1, instance = 0) => {
       const [web, scope] = await Promise.all([
-        app.waitForEvent('window'),
+        app.context().waitForEvent('page'),
         app.evaluate(
           (_electron, { other, userId, instance }) =>
             (globalThis as typeof globalThis & Probe).binaryProbe.open(other, userId, instance),
@@ -104,8 +104,10 @@ test('T10 业务主帧限制连接、设备、WebRTC 和子帧，不暴露桌面
       popup: true,
     })
     expect(
-      await app.evaluate(({ BrowserWindow, session }) => {
-        const wc = BrowserWindow.getAllWindows().find((win) => win.getParentWindow())!.webContents
+      await app.evaluate(({ BrowserWindow, WebContentsView, session }) => {
+        const wc = BrowserWindow.getAllWindows()[0]!.contentView.children.find(
+          (v) => v instanceof WebContentsView,
+        )!.webContents
         return {
           persistent: wc.session.isPersistent(),
           shared: wc.session === session.defaultSession,
