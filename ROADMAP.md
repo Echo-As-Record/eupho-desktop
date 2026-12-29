@@ -13,15 +13,17 @@
 | 6 传输 | 已实现，真实 M4A 往返通过 | 见下方验证范围 |
 | 6.5 可靠性 | 客户端实现和合成回归已完成 | `dev0-2` 与过渡通道 `dev0-1` 仅供开发，正式 `/api/v1` 未发布；生产服务与保留保障仍见[服务端 #115](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-7861159894) |
 | 7 界面与验收 | 初版工作台已实现 | 按[首版交付条件](README.md#首版交付条件打通原始数据链路)完成双平台验证，区分模拟和真实实例证据 |
-| 8 WebView 业务页 | 固定模板与 Records 已内嵌到 macOS 主窗口，服务端为模拟 | 通过[发行前验收](#webview-发行前验收) |
+| 8 WebView 业务页 | macOS 主窗口已接入固定模板与 Records；Records 已在 20003 验证单条记录读取和撤权 | 通过[发行前验收](#webview-发行前验收) |
 
 ## WebView 发行前验收
 
 首发依据 [Server #168 的 dev0-3 / App 3.0](https://github.com/eupho-project/eupho-server/blob/c8491b8da8374ab55ebd96b7c62a3a9d4b1326c9/docs/proposals/webview.md#验收清单与待决项)，不把 T12 旧客户端兼容、旧环境部署或跨版本升级作为 Desktop 首发条件。仍须保护本机原件和待传任务，不跨实例补传或复用授权。
 
-2026-12-29 内测默认目标切至 [20003](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-8141423326)。Desktop HTTP 适配器匿名核对 `/info`：实例 ID 一致，Core 0.17.0、`normal`，选用 `dev0-3`。未登录真实实例。[模拟换服](tests/e2e/identity.spec.ts)覆盖旧默认登录隔离、原件与待传任务保留、切回旧服和显式选择跨重启保留。两个测试实例均禁用自动清理。
+2026-12-29 内测默认目标切至 [20003](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-8141423326)。Desktop HTTP 适配器匿名核对 `/info`：实例 ID 一致，Core 0.17.0、`normal`，选用 `dev0-3`。[模拟换服](tests/e2e/identity.spec.ts)覆盖旧默认登录隔离、原件与待传任务保留、切回旧服和显式选择跨重启保留。两个测试实例均禁用自动清理。
 
-2026-12-29 按 [Records #2](https://github.com/eupho-project/eupho-records/pull/2) 复算并固定 22568 字节归档。macOS Electron 模拟回归覆盖 320px 宽、26px 正文、时间和星期随字号放大、三类标签对比度、深浅切换保留展开状态，以及独立合成应用释放对象 URL 与撤权清屏。跨系统主题组合、真实账号和安装包仍待验收。
+2026-12-29 按 [Records #2](https://github.com/eupho-project/eupho-records/pull/2) 复算并固定 22568 字节归档。macOS Electron 模拟回归覆盖 320px 宽、26px 正文、时间和星期随字号放大、三类标签对比度、深浅切换保留展开状态，以及独立合成应用释放对象 URL 与撤权清屏。跨系统主题组合和安装包仍待验收。
+
+2026-12-29 [20003 真实联调](docs/webview-acceptance.md#20003-真实联调记录)：`d2a27c5` 在两个隔离用户目录分别完成普通账号注册、登录、合成 M4A 往返和远端退出。第二轮确认 Records 从空列表变为一条基础记录，按日查询、刷新、撤权清屏通过。未验证多条倒序、翻页或同一配置内切号。
 
 2026-12-28 本地全检（macOS arm64 / Node 26.5.0 / Electron 45.8.2）：`npm run check` 通过，636 项单测、44 条窗口流程（含 18 条 WebView 流程，无跳过）。使用模拟 HTTP 和账号，不代表真实 Core 联调、Windows 或安装包验收通过。
 
@@ -69,7 +71,7 @@
 - [x] [主程序声明式应用](README.md#使用声明式应用)：`dev0-2` 模块发现、空权限添加、本人授权独立撤销、加密草稿和冲突恢复。`readonly_list` 的统计正文与授权流程仅在[合成窗口](tests/e2e/apps.spec.ts)验证，线上只验设置。
 - [x] 2026-12-26 macOS 26.7.3 arm64，Electron 45.8.2，独立用户目录，在 [20002 / Core 0.9.0](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-8064990988) 通过真实登录发现随手清单，零权限添加，空白日期新增两项、重排、保护本机草稿、保存一次、离开页面再打开，正文、顺序、条目 ID 一致，退出联调会话。未清理原件或文档。
 - [x] [手机端报告](https://github.com/eupho-project/eupho-server/issues/116#issuecomment-8116851575)：在 Core 0.11.0 上，iPhone 与 macOS Desktop `17b479f` 的同账号、同日随手清单可双向读回。由手机端同学在两台设备上完成，不是当前 UI 分支复测。
-- [ ] 跨端真机仍需验证条目 ID、同日并发修改冲突、撤权锁定、多账号隔离与系统密钥跨重启恢复。待授权后在 20003 另验新实例登录、合成原件往返、旧待传项与草稿隔离，不自动迁移。20002、20003 均为测试环境。
+- [ ] 跨端真机仍需验证条目 ID、同日并发修改冲突、撤权锁定、多账号隔离与系统密钥跨重启恢复。待授权后另验旧待传项与草稿的跨实例隔离，不自动迁移。20002、20003 均为测试环境。
 - [x] [布局回归](tests/e2e/layout.spec.ts)覆盖访客模式、登录、最小 800×640 窗口、采集设置、传输和服务器上的原始数据，以及浅色与深色显示。
 - [x] [设置对齐](https://github.com/eupho-project/eupho-desktop/pull/17#issuecomment-7978242909)：统一账号、本机读取、本地保存、接收方和这台电脑；[窗口回归](tests/e2e/settings.spec.ts)区分全局暂停与关闭自动上传，覆盖撤销编辑、快捷入口和换服确认。
 - [x] 2026-12-21 [Staging 应用重启验收](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-7905052155)：Desktop `c994a72` 与 Server `67e7841`，同账号前后独立下载的 5,777 字节合成文件、14 字段和回执一致，无补传。不涉及数据库重启或灾备恢复。
