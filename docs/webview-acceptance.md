@@ -4,19 +4,20 @@
 
 ## 准备与停止条件
 
-- [ ] 另行取得测试实例、账号、服务端应用变更与设备测试授权。使用全新的隔离系统或虚拟机和用户目录。**首次启动前**将测试网络限制到获准的独立 HTTPS 实例，避免自动连接默认测试服；不访问或修改 20002，不复用日常配置、登录、草稿或队列。关闭自动上传及清理。
+- [ ] 另行取得测试实例、账号、服务端应用变更与设备测试授权。使用全新的隔离系统或虚拟机和用户目录。**首次启动前**将测试网络限制到获准的 HTTPS 实例。内测默认 20003，实例 ID `01a2bb3b-4fa4-735d-83b4-02adec96074a`。不访问或修改 20002，不复用日常配置、登录、草稿或队列。关闭自动上传及清理。
 - [ ] 记录日期、验收人、系统版本与架构、Desktop 完整 SHA、Electron 版本、Core 实际部署 SHA 和两个应用的版本、`app_revision`、`policy_revision`。基线为 [Core dev0-3](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/API-Standard.md) 与 [T01–T11](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/docs/proposals/webview.md#验收清单与待决项)，合入不等于部署。核对匿名 `/info` 的实例 ID、`normal`、`dev0-3` 与管理员提供的目标一致，再从「更换服务器」绑定。准备两个专用账号，各用可区分、跨日期且足够分页的合成记录。
-- [ ] 对照[上游归档](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8147498204)和[宿主准入](../src/modules/apps/web.ts)，核对 Runtime 1.0、实际字节数和完整 SHA-256：
+- [ ] 对照[空模板](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8147498204)、[Records #2](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8152746387)和[宿主准入](../src/modules/apps/web.ts)，核对 Runtime 1.0、实际字节数和完整 SHA-256：
 
 | App 3.0 | 字节数 | SHA-256 |
 | --- | ---: | --- |
 | `example.blank.main` | 300 | `f023263ce643a3669c8f9fb2c3c85a433715618ca2690be1cf566617d03701d0` |
-| `eupho.records.main` | 21989 | `05a554a26b066abdb8e5cb6be0b3899bd57596b65b428d1c8f91804657766c23` |
+| `eupho.records.main` | 22568 | `e7a53d78e33235a4c8807f04e36e8ce150126bdbf7938b17cd363e193a4b8550` |
 
 发现非测试资料、目标或摘要不符、权限扩大、跨账号可见、请求意外重放时立即停测。保留原件、草稿、待传任务和未确认回执，先核对状态，不删库、不改投、不重复提交。只记录脱敏状态、计数和摘要，不附凭据、正文或用户目录。
 
 ## 独立 Core 与主程序
 
+- [ ] **[W6、T07、T09 补充要求](https://github.com/eupho-project/eupho-server/pull/170)**：交叉验证系统与宿主深浅色。首屏和主题事件时核对变量、根配色与媒体查询，切换保留已加载内容和展开状态。宽 320px、正文 26px 下核对时间、星期、类型标签对比度和横向溢出。附件分别验证释放对象 URL 的调用、撤权或切号清屏、丢弃迟到结果，不以缓存图片能否重显判断释放。
 - [ ] **T09 内嵌交互**：从目录和侧栏打开应用，确认不另开窗口。调整窗口、收起侧栏，检查标题、侧栏和底部提示不受遮挡。打开并关闭搜索、设置、账号菜单和权限面板，核对焦点、页面状态和未保存内容。切换到资料库或另一应用时取消离开，再确认离开；检查加载失败和崩溃后可在原工作台重试。
 - [ ] **T01–T05**：先只安装空模板，启用并打开。确认只到 `ready()`，无业务调用和数据授权。再安装 Records，拒绝授权时零业务请求；从桌面主动批准 `records.read` 后重新打开，验证倒序、翻页、按日和刷新，不授予原件权限。撤权、退出、换号后旧页面关闭，另一账号看不到前一账号数据。
 - [ ] **T05 取消与撤权**：分别取消移除、授权、撤权，确认原页面和内容保留。再让在线目录暂不可用，个人授权列表仍可读取；从第二会话撤权，刷新后应关闭旧页面。

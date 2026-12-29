@@ -36,7 +36,7 @@
 
 内嵌业务页通过 Playwright 上下文的 `page` 事件取得。用 Electron 的 `BrowserWindow.getAllWindows()` 确认只有主窗，核对 `WebContentsView` 边界随侧栏和窗口变化，旧票据不能隐藏或关闭新视图。查找、设置、账号菜单打开时视图隐藏，关闭后恢复且不重复 `ready()`。
 
-先 `npm run build`，再运行 `npm run test:e2e -- tests/e2e/web.spec.ts`。空模板使用内置于测试的 300 字节固定向量。Records 不进产品包也不在 CI 下载：按 [Server 固定归档说明](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8147498204)从 `4337995c2a36fc5beda624fff8da92ab522969a9` 生成 ZIP，核对 21989 字节与摘要，放入 `.cache/05a554a26b066abdb8e5cb6be0b3899bd57596b65b428d1c8f91804657766c23.zip` 后再运行。缺包时两条 Records 流程跳过，不能报告通过。所有窗口测试使用独立用户目录和模拟 HTTP；真实联调需另行授权。
+先 `npm run build`，再运行 `npm run test:e2e -- tests/e2e/web.spec.ts`。空模板使用内置于测试的 300 字节固定向量。Records 不进产品包也不在 CI 下载：按 [Server 固定归档方法](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8147498204)从 [Records #2](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8152746387) 的 `673ecc7c0783cee113539d506edee32e226af559` 生成 ZIP，核对 22568 字节与摘要，放入 `.cache/e7a53d78e33235a4c8807f04e36e8ce150126bdbf7938b17cd363e193a4b8550.zip` 后再运行。缺包时两条 Records 流程跳过，不能报告通过。所有窗口测试使用独立用户目录和模拟 HTTP；真实联调需另行授权。
 
 二进制接收：构建后执行 `npm run test:e2e -- tests/e2e/web-binary.spec.ts` 和 `npx vitest run tests/unit/web-attachment.test.ts`。[独立测试入口](tests/fixtures/web-binary.mjs)使用正式内嵌视图、preload、身份和 HTTP 适配器，仅在该进程注入合成包准入和模拟响应。不要给空模板或 Records 加测试导出，也不要修改产品准入。确认 [T07 固定 PNG](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/docs/proposals/webview.md#验收清单与待决项) 的摘要、1×1 解码和对象 URL 释放，空 Blob 和 10,000,000 字节边界、错摘要、并发、关闭页面、切号、授权修订变化及发送零调用。超时由单测控制截止信号，不是实网计时。
 
@@ -87,6 +87,8 @@ T06、T10、T11：构建后运行 `npm run test:e2e -- tests/e2e/web-runtime.spe
 暂存位于 `userData/desktop-dev0-1/capture-staging/<空间>/<任务>/`，每段单独保存 WAV 和恢复说明。交付成功才清理受管暂存。异常退出时请保留完整目录，先比对任务和段号是否已建档。未封口文件的长度头可能无效，需在备份上按说明从 44 字节头后的完整双字节帧恢复；本版不自动修复、重放或上传遗留暂存。
 
 ## 更新类型快照
+
+下列命令用于复现旧版接口快照，不代表当前默认测试地址。20003 通过匿名 `/info` 协商 `dev0-3`；应用目录、调用与归档的运行时校验见 [WebView 适配器](src/infrastructure/http/web-apps.ts)。
 
 [HTTP 类型](src/contracts/api.generated.d.ts) 来自 [Core 0.11.0 联调契约](https://vps-hw.hangjuan.cn:20002/openapi.json)。2026-12-27 公开快照含 28 条路径、37 个操作（公共 2、`dev0-1` 临时兼容 12、`dev0-2` 23），原始 JSON 的 SHA-256 为 `8fa8a1d28b4d749b8642f97839516bff968d6344464ccf477c796c8addf8f54e`。生成类型不表示已部署某个应用。先检查 `/info` 和契约差异，再按需更新；构建与 CI 不在线拉取。生成工具依赖 TypeScript 5，通过独立 npm 执行缓存运行，不覆盖项目 TypeScript 6。
 

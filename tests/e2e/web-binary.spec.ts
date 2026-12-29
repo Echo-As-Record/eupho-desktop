@@ -7,7 +7,10 @@ type Probe = {
     close(): void
   }
 }
-type Bridge = { eupho: { call(method: string, args: unknown, options: unknown): Promise<Blob> } }
+type Bridge = {
+  eupho: { call(method: string, args: unknown, options: unknown): Promise<Blob> }
+  paint(blob: Blob): Promise<HTMLImageElement>
+}
 
 test('T07/T08 正式内嵌视图：交付完整 Blob，拒绝发送，关闭和授权变化使在途结果失效', async () => {
   const app = await electron.launch({
@@ -32,8 +35,8 @@ test('T07/T08 正式内嵌视图：交付完整 Blob，拒绝发送，关闭和�
     })
     const page = await open()
     expect(
-      await page.evaluate(() => (window as unknown as { firstTheme: string }).firstTheme),
-    ).toBe('#fff')
+      await page.evaluate(() => (window as unknown as { firstTheme: unknown }).firstTheme),
+    ).toEqual({ background: '#fff', text: '#23262c', scheme: 'light', light: true })
     expect(
       await page.evaluate(async () => {
         const { eupho } = window as unknown as Bridge
@@ -65,14 +68,16 @@ test('T07/T08 正式内嵌视图：交付完整 Blob，拒绝发送，关闭和�
         const limit = await receive('limit')
         const png = await receive('png')
         const hash = await crypto.subtle.digest('SHA-256', await png.arrayBuffer())
-        const url = URL.createObjectURL(png)
-        const img = new Image()
-        document.body.append(img)
-        img.src = url
-        await img.decode()
-        URL.revokeObjectURL(url)
-        const again = new Image()
-        again.src = url
+        // Re-decoding the URL may hit an image cache. Observe the actual release instead.
+        const revoked: string[] = []
+        const release = URL.revokeObjectURL
+        URL.revokeObjectURL = (value) => {
+          release.call(URL, value)
+          revoked.push(value)
+        }
+        const img = await (window as unknown as Bridge).paint(png).finally(() => {
+          URL.revokeObjectURL = release
+        })
         return {
           bad,
           empty: [empty instanceof Blob, empty.size],
@@ -83,10 +88,7 @@ test('T07/T08 正式内嵌视图：交付完整 Blob，拒绝发送，关闭和�
           ],
           png: [png instanceof Blob, png.size, png.type, img.naturalWidth, img.naturalHeight],
           hash: Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join(''),
-          revoked: await again.decode().then(
-            () => false,
-            () => true,
-          ),
+          revoked: revoked.length === 1 && revoked[0] === img.src,
         }
       }),
     ).toEqual({
@@ -113,8 +115,18 @@ test('T07/T08 正式内嵌视图：交付完整 Blob，拒绝发送，关闭和�
     await app.evaluate(() => (globalThis as typeof globalThis & Probe).binaryProbe.close())
     await expect.poll(async () => (await state()).cancelled).toBe(true)
     await expect.poll(() => page.isClosed()).toBe(true)
-    for (const mode of ['changed', 'switch']) {
+    for (const mode of ['changed', 'switch', 'revoked']) {
       const next = await open()
+      await next.evaluate(async () => {
+        const blob = await (window as unknown as Bridge).eupho.call(
+          'thumbnail',
+          { mode: 'png' },
+          { responseType: 'blob' },
+        )
+        await (window as unknown as Bridge).paint(blob)
+      })
+      // Revocation alone leaves the decoded image visible; invalidation must detach the view.
+      await expect(next.locator('img')).toBeVisible()
       const result = next.evaluate(async (mode) => {
         const file = await (window as unknown as Bridge).eupho.call(
           'thumbnail',
@@ -125,6 +137,13 @@ test('T07/T08 正式内嵌视图：交付完整 Blob，拒绝发送，关闭和�
       }, mode)
       await expect(result).rejects.toThrow()
       await expect.poll(() => next.isClosed()).toBe(true)
+      expect(
+        await app.evaluate(({ BrowserWindow, WebContentsView }) =>
+          BrowserWindow.getAllWindows()[0]!.contentView.children.some(
+            (v) => v instanceof WebContentsView,
+          ),
+        ),
+      ).toBe(false)
     }
     expect((await state()).switched).toBe(true)
     expect((await state()).calls).toEqual([
@@ -133,8 +152,12 @@ test('T07/T08 正式内嵌视图：交付完整 Blob，拒绝发送，关闭和�
       'limit',
       'png',
       'stalled',
+      'png',
       'changed',
+      'png',
       'switch',
+      'png',
+      'revoked',
     ])
   } finally {
     await app.close()

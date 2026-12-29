@@ -1,5 +1,5 @@
 import {
-  TEST_INSTANCE,
+  isTestInstance,
   type Account,
   type CollectorId,
   type Item,
@@ -78,7 +78,7 @@ export class TransferPolicy {
   }
 
   private trusted(owner: Account) {
-    return owner.instanceId !== TEST_INSTANCE && this.port.trusted(owner) === true
+    return !isTestInstance(owner.instanceId) && this.port.trusted(owner) === true
   }
 
   get cleanupAllowed() {

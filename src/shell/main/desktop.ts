@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileImport } from '../../collectors/file-import'
 import { microphone } from '../../collectors/microphone'
 import { WavRecorder } from '../../infrastructure/audio'
-import { build, environmentFor, profileFor } from './environment'
+import { build, environmentFor, profileFor, reservedTestTarget } from './environment'
 import { isNewerProtocol, type DesktopBridge, type Snapshot } from '../../contracts/desktop'
 import {
   ApiError,
@@ -221,6 +221,10 @@ export async function registerDesktop(
       const origin = httpsOrigin(input)
       const info = await discoverInstance(origin)
       if (current() !== window) throw new SessionError('窗口已关闭。')
+      // A fresh profile may not yet have a binding for the previous test server.
+      const reserved = reservedTestTarget(origin, info.instance_id)
+      if (reserved && (reserved.origin !== origin || reserved.instanceId !== info.instance_id))
+        throw new InstanceMismatch('测试服务器地址与实例身份不匹配，已停止切换。')
       preview = { origin, instanceId: info.instance_id, protocol: preferredProtocol(info) }
       return info
     },

@@ -2,7 +2,7 @@ import { mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { TEST_INSTANCE, type Account, type RemoteItem } from '../../src/contracts/desktop'
+import { testTargets, type Account, type RemoteItem } from '../../src/contracts/desktop'
 import { LocalStore, inspectAudio } from '../../src/infrastructure/storage'
 import { Identity } from '../../src/modules/identity'
 import {
@@ -233,9 +233,12 @@ it('默认不因 normal 放行，旧有限保留不能阻挡撤销上传授权',
   await expect(coordinator.configure(next, confirm)).resolves.toBe(true)
   expect(settings.transferPolicy(account)).toEqual({ ...next, retention: null })
   await expect(coordinator.configure(next, confirm)).rejects.toThrow('未获准')
-  state.active = { ...account, instanceId: TEST_INSTANCE }
   state.trusted = true
-  await expect(coordinator.configure(next, confirm)).rejects.toThrow('未获准')
+  for (const { instanceId } of testTargets) {
+    state.active = { ...account, instanceId }
+    expect(coordinator.cleanupAllowed).toBe(false)
+    await expect(coordinator.configure(next, confirm)).rejects.toThrow('未获准')
+  }
   expect(confirm).not.toHaveBeenCalled()
 })
 

@@ -25,6 +25,8 @@ Eupho Desktop 更名保留 [原有内部配置根目录](src/shell/main/environm
 
 ### 运行模式与环境
 
+内测默认目标为 [20003](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-8141423326)。显式选择优先于默认值；旧默认 20002 的会话不用于 20003，即使用户编号相同。两个[测试地址及实例 ID](src/contracts/desktop.ts)均保留，配对才标为测试，手动换服时任一项错配均拒绝。任一测试地址或 ID 均不能配置为正式目标；[策略](src/modules/transfer/policy.ts)和[清理执行器](src/modules/transfer/retention.ts)另按两个实例 ID 拒绝自动清理。
+
 [构建配置](src/shell/main/environment.ts)将联调目标与用途未确认的自定义目标分开，二者均不可自动清理。正式构建须显式配置受信 HTTPS 来源及实例 ID，使用与开发版不同的资料目录，不继承测试快照、任务或授权。当前未配置正式端点，`normal`、用户输入和环境变量均不能授予生产资格。跨端安排见[服务端 #115](https://github.com/eupho-project/eupho-server/issues/115)。
 
 复核账号遇到 408、429 或 5xx 时锁定资料。已记住的登录仅保留加密快照，并持久化“必须在线重验”标记；重启后断网也不解除锁定。通过原实例和用户复核才解锁；退出、失效、身份错配仍清除快照。这个规则与收到 PUT 回执途中断流的有限重试分别处理。
@@ -56,7 +58,7 @@ Electron 宿主组装模块并校验 IPC；React 展示状态并发出操作意�
 - Bridge 支持 `ready()`、JSON 调用、Blob 接收、临时存储标识和主题事件。调用前后复核会话、启用状态、契约与授权修订。生产准入仍只有空模板和 Records，唯一业务方法是授权后的 `browse`，二者均未增加附件方法。未实现远端撤权实时推送、持久分区或崩溃后草稿恢复，不能用现有隔离措施推断任意第三方脚本均可安全运行。
 - [业务错误](src/infrastructure/http/web-apps.ts)仅接受 `dev0-3` 应用调用的 `422 application/problem+json`，要求正文状态一致、完整 `type` 为 `https://example.com/problems/app-error` 且符合 [Core AppFailure](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/src/eupho_core/modules/models.py)。像成功结果一样复核资格后，仅向调用页投影 `source: 'app'`、`code`、`message` 和可选 `details`。其他错误属平台；业务数据不能发起授权或重试。调用前拒绝和明确的参数校验错误可标为 `not_started`；交付后断流、无法辨别的 422 或复核失败不推断未执行，不自动重放。JSON `202` 原样交付业务对象，只表示已受理，附件仍限 `200`。
 - [页面生命周期](src/shell/main/web-lifecycle.ts)按 [W5](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/docs/proposals/webview.md#w5-javascript-bridge)区分返回、正常关闭和失效。主帧 `setTitle` 只能追加受限副标题，`setDirty` 是页面级提示，不代表已保存。`backrequest` 同步取消表示页面已处理；否则进入正常关闭。离开业务页、关闭主窗、退出客户端和替换应用共用关闭确认。`beforeclose` 不可取消；各事件分别最多等待 750 ms（桌面端策略），只接收本视图当前序号的回执。关闭未响应或有未保存标记时由宿主确认，默认保留页面。确认后才继续主窗的录音收尾。退出账号、切号、撤权、目录刷新发现修订变化或渲染进程丢失时直接销毁、取消在途接收，不等待事件、不重放。
-- 沙箱 preload 在应用脚本前注入 `--eupho-*` 和 `color-scheme`，按系统媒体查询切换，`themechange` 不重载页面。宿主处理 80%–200% 页面缩放，跳过输入法组合按键，macOS 保留 Option + 方向键编辑文本。
+- 沙箱 preload 在应用脚本前注入 `--eupho-*` 和 `color-scheme`。Electron 的 `nativeTheme` 跟随宿主选择，页面根据 `prefers-color-scheme` 更新配色后通知 `themechange`，不重载页面。验收见 [W6、T07、T09](https://github.com/eupho-project/eupho-server/pull/170)。宿主处理 80%–200% 页面缩放，跳过输入法组合按键，macOS 保留 Option + 方向键编辑文本。
 - `call(method, args, {responseType: 'blob'})` 使用 JSON 信封（含 `response_type: "binary"` 共限 256 KiB）。页面最多 4 个在途调用，其中最多 1 个附件，附件调用设 30 秒截止信号。指定 `body` 即拒绝，不转发。按 [Server #168](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/docs/proposals/webview.md#二进制交付)，[接收器](src/infrastructure/http/web-attachment.ts)只接受完整 HTTP 200，核对媒体类型、私有且不缓存、`nosniff`、长度（0–10,000,000 字节）、流结束和 SHA-256。通过复核后才经 IPC 交付 `ArrayBuffer`，页面核对字节数并创建、检查 Blob。无临时文件、下载 URL 或页面联网权限；超时或关闭页面取消在读流，不交付部分数据。
 
 ### 声明式应用宿主

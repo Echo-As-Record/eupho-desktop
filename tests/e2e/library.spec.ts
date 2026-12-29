@@ -62,7 +62,7 @@ test('本机导入、详情及改名；取消后再转入，失败重试和本�
     await button('资料库').click()
     await unlinked.click()
     await expect(page.getByRole('article')).toContainText('test_user')
-    await expect(page.getByRole('article')).toContainText('https://vps-hw.hangjuan.cn:20002')
+    await expect(page.getByRole('article')).toContainText('https://vps-hw.hangjuan.cn:20003')
     await button('移入账号并上传').click()
     await expect(button('移入账号并上传')).toBeEnabled()
     expect(await page.evaluate(() => window.ear.state())).toMatchObject({

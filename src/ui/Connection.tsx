@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { apiProtocols, type Info, type Snapshot } from '../contracts/desktop'
+import { apiProtocols, TEST_ORIGIN, type Info, type Snapshot } from '../contracts/desktop'
 import type { Session } from './useSession'
 import { Icon } from './Icon'
 
@@ -175,6 +175,9 @@ export function Connection({ session }: { session: Session }) {
           更换服务器
         </button>
       </div>
+      {snapshot.origin === TEST_ORIGIN && snapshot.info && (
+        <small>20003 与 20002 的账号和资料不互通。请使用 20003 的测试账号。</small>
+      )}
       <Message session={session} />
       {snapshot.pendingRecheck && !registering && (
         <div className="actions">

@@ -1,5 +1,5 @@
 import {
-  TEST_INSTANCE,
+  isTestInstance,
   type Account,
   type Item,
   type RemoteItem,
@@ -21,8 +21,7 @@ interface CleanupPort {
 // Only verified, currently retrievable server copies may be moved to system trash.
 // A historical receipt, successful metadata lookup or successful stream alone is insufficient.
 export async function runRetention(port: CleanupPort, now = Date.now()) {
-  if (port.trusted !== true || port.account.instanceId === TEST_INSTANCE || !port.eligible())
-    return 0
+  if (port.trusted !== true || isTestInstance(port.account.instanceId) || !port.eligible()) return 0
   const before = now - port.days * 86400000
   let removed = 0
   for (const { metadata: m, receipt: r, pendingUpload } of port.due(before)) {
