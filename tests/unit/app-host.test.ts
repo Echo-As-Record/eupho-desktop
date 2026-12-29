@@ -8,6 +8,7 @@ import type {
   AppRequest,
   AppSlot,
   AppSnapshot,
+  WebApp,
 } from '../../src/contracts/apps'
 import { TEST_INSTANCE, type Info } from '../../src/contracts/desktop'
 import type { PersonalSettings } from '../../src/contracts/module-settings'
@@ -43,7 +44,7 @@ class Problem extends Error {
 
 // Exercise the real Identity and descriptor binder. Only the server, secure
 // store and OS confirmation dialog are replaced, with independent snapshots.
-async function setup(name: 'report' | 'rehearsal' | 'stats' = 'report') {
+async function setup(name: 'report' | 'rehearsal' | 'stats' = 'report', webSource = true) {
   const page: {
     title: string
     requires: string[]
@@ -53,7 +54,7 @@ async function setup(name: 'report' | 'rehearsal' | 'stats' = 'report') {
   )
   const routes = Object.entries(page.calls)
   const readonly = page.requires.includes('readonly_list')
-  const app: AppModule = {
+  const common = {
     id: `demo.${name}.main`,
     description: '合成应用',
     app_revision: fingerprint(2),
@@ -61,10 +62,13 @@ async function setup(name: 'report' | 'rehearsal' | 'stats' = 'report') {
     name: page.title,
     version: '1.0.0',
     enabled: true,
-    role: 'app',
+    role: 'app' as const,
     granted_permissions: [],
     granted_scopes: [],
     egress_scopes: [],
+  }
+  const app: AppModule = {
+    ...common,
     requested_permissions: page.calls.generate || readonly ? ['records.read'] : [],
     ui: { default: { schema_version: 1, requires: page.requires } },
     exports: [
@@ -145,6 +149,7 @@ async function setup(name: 'report' | 'rehearsal' | 'stats' = 'report') {
   }
   const ports = {
     api,
+    webSource,
     ticket: () => `view-${++sequence}`,
     classify: (error: unknown) => (error instanceof Problem ? error.info : {}),
     available: vi.fn(() => true),
@@ -177,8 +182,84 @@ async function setup(name: 'report' | 'rehearsal' | 'stats' = 'report') {
         permission: { ...missing, ...overrides },
       }),
     )
-  return { host, app, grant, api, ports, open, switchUser, deny, missing }
+  return { host, app, common, grant, api, ports, open, switchUser, deny, missing }
 }
+
+describe('WebView 通用授权', () => {
+  async function webSetup(webSource = true) {
+    const { api, ports, host, common } = await setup('report', webSource)
+    const target = {
+      id: 'out',
+      target: 'example.invalid',
+      purpose: '合成统计',
+      categories: ['audio'],
+    }
+    const item: WebApp = {
+      ...common,
+      entry: 'desktop',
+      frontend: { runtime: '1.0', size: 300, sha256: fingerprint(8) },
+      requested_permissions: ['model.invoke', 'data.egress', 'background.run'],
+      granted_permissions: ['model.invoke'],
+      egress_scopes: [target, { ...target, id: 'other', target: 'other.invalid' }],
+      methods: ['run'],
+      needs: { run: { permissions: ['model.invoke', 'data.egress'], scope_ids: ['out'] } },
+    }
+    api.apps.mockImplementation(async () => [structuredClone(item)])
+    const change = (action: unknown) =>
+      host.change(item.id, item.app_revision, item.policy_revision, action)
+    return { api, ports, host, item, change }
+  }
+  it('仅合并用户指定的一项范围，系统确认使用在线声明并保留已有权限', async () => {
+    const { change, ports, api, item } = await webSetup()
+    await change({ allow: 'data.egress', scopeId: 'out' })
+    expect(ports.confirm).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining('目标：example.invalid\n用途：合成统计\n数据类别：audio'),
+      '确认授权',
+    )
+    expect(api.appAccess).toHaveBeenCalledWith(expect.any(String), item, {
+      enabled: true,
+      base_policy_revision: item.policy_revision,
+      granted_permissions: ['model.invoke', 'data.egress'],
+      granted_scope_ids: ['out'],
+    })
+    expect(ports.invalidateAccess).toHaveBeenCalledWith(item.id)
+  })
+  it('拒绝伪造、未声明、已授予或携带多余字段的选择；取消不关页也不提交', async () => {
+    const { change, ports, api } = await webSetup()
+    for (const action of [
+      { allow: 'records.read' },
+      { allow: 'model.invoke' },
+      { allow: 'unknown' },
+      { allow: 'data.egress' },
+      { allow: 'data.egress', scopeId: 'x' },
+      { allow: 'data.egress', scopeId: 'out', target: 'fake' },
+      { allow: 'background.run', scopeId: 'out' },
+      'allow-records',
+      null,
+    ])
+      await expect(change(action)).rejects.toMatchObject({ code: 'invalid-input' })
+    expect(ports.confirm).not.toHaveBeenCalled()
+    ports.confirm.mockResolvedValue(false)
+    await expect(change({ allow: 'background.run' })).rejects.toMatchObject({ code: 'paused' })
+    expect(api.appAccess).not.toHaveBeenCalled()
+    expect(ports.invalidateAccess).not.toHaveBeenCalled()
+  })
+  it('未受信来源不可添加或扩权，但保留撤权入口', async () => {
+    const { host, change, item, api } = await webSetup(false)
+    const [summary] = await host.list()
+    expect(summary?.webStatus).toBe('unverified')
+    expect(summary).not.toHaveProperty('webManifest')
+    await expect(change({ allow: 'background.run' })).rejects.toMatchObject({
+      code: 'app-incompatible',
+    })
+    item.enabled = false
+    await expect(change('add')).rejects.toMatchObject({ code: 'app-incompatible' })
+    expect(api.appAccess).not.toHaveBeenCalled()
+    item.enabled = true
+    expect((await change('revoke')).granted_permissions).toEqual([])
+  })
+})
 
 describe('应用个人设置：独立于授权和文档', () => {
   async function setupSettings() {

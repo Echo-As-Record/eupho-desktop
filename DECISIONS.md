@@ -136,6 +136,8 @@ Tauri 的包体和常驻资源开销可能更低，但会增加 Rust 边界及�
 
 ## D011
 
+**2026-12-29 实施进展：通用 WebView 宿主。** 按 [Desktop #27](https://github.com/eupho-project/eupho-desktop/issues/27) 的方向，业务页面由应用交付。Desktop 按受信实例的目录、运行环境和权限声明处理兼容应用，具体应用和固定归档只作回归样例。[当前实现](ARCHITECTURE.md#webview-应用宿主)不把通用宿主扩展为任意网址浏览器，也不改变个人设置方案。
+
 **2026-12-28 修订：首版应用和处理器个人设置统一由客户端渲染。** 经确认采用 [Server #161 的设置方案](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8124453014)。沿用 [D010](#d010) 的声明式表单和 Core 个人设置接口，不提供独立的 Web 设置入口、资源包或 Bridge。设置、应用启用和[处理器授权](ARCHITECTURE.md#处理器授权方案)相互独立。
 
 **2026-12-28 首次发行。** 先完成 [WebView 发行前验收](ROADMAP.md#webview-发行前验收)，再发布 Release（含预发布版）。首发以 `dev0-3` / App 3.0 为目标，不承诺旧开发版兼容、升级迁移或回退，不要求保留旧服务端接口。现有开发环境不主动切换，不删除本地资料或重投待传任务。新宿主不得向页面交付用户令牌、通用 IPC 或系统权限。Windows 验收包仅依赖自身检查，不等待 macOS 测试。

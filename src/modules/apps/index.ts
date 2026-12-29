@@ -21,8 +21,8 @@ import type {
   AppView,
 } from '../../contracts/apps'
 import type { Identity } from '../identity'
-import { canGrantRecords, trustedFrontend } from './web'
-export { trustedFrontend } from './web'
+import { webGrant, webManifest } from './web'
+export { coversGrant, mayInvoke, webManifest } from './web'
 import { bindPage, checkReply, makeCall, variant, type Binding } from './binding'
 
 export class AppError extends Error {
@@ -51,6 +51,7 @@ type Api = {
 type Scope = Account & { moduleId: string; revision: string; pageId: string; date: string }
 export type AppPorts = {
   api: Api
+  webSource: boolean
   ticket: () => string
   classify: (error: unknown) => { status?: number; problem?: string; permission?: AppMissing }
   confirm: (title: string, message: string, button: string) => Promise<boolean>
@@ -73,7 +74,8 @@ const permissions: Record<AppPermission, string> = {
   'data.egress': '向以下目标外发数据',
   'background.run': '在你离开后主动发起后台任务',
 }
-function summary(m: AppListing): AppSummary {
+function summary(m: AppListing, webSource: boolean): AppSummary {
+  const manifest = 'frontend' in m && webManifest(m)
   const {
     id,
     role,
@@ -92,10 +94,9 @@ function summary(m: AppListing): AppSummary {
     role,
     ...(m.has_settings === true && { has_settings: true }),
     ...('frontend' in m && {
-      webStatus:
-        !m.frontend || !m.entry ? 'incompatible' : trustedFrontend(m) ? m.entry : 'unverified',
+      webStatus: !webSource ? 'unverified' : manifest && m.entry ? m.entry : 'incompatible',
+      ...(webSource && m.enabled && manifest && { webManifest: manifest }),
     }),
-    ...(canGrantRecords(m) && { canGrantRecords: true }),
     app_revision,
     policy_revision,
     name,
@@ -205,7 +206,7 @@ export class AppHost {
   async list() {
     const owner = this.online()
     return this.identity.authorized(owner, async (token) =>
-      (await this.ports.api.apps(token)).map(summary),
+      (await this.ports.api.apps(token)).map((app) => summary(app, this.ports.webSource)),
     )
   }
   async grants() {
@@ -322,13 +323,17 @@ export class AppHost {
     })
     if (this.epoch !== epoch) throw new AppError('页面已关闭。')
     this.active = next
-    return { ticket: next.ticket, app: summary(next.app), page: next.binding.page }
+    return {
+      ticket: next.ticket,
+      app: summary(next.app, this.ports.webSource),
+      page: next.binding.page,
+    }
   }
   async change(id: unknown, delivery: unknown, policy: unknown, action: unknown) {
     const owner = this.online()
     if (
       typeof id !== 'string' ||
-      (action !== 'add' && action !== 'revoke' && action !== 'allow-records')
+      (action !== 'add' && action !== 'revoke' && (!action || typeof action !== 'object'))
     )
       throw new AppError('未知应用操作。', 'invalid-input')
     this.reset()
@@ -344,8 +349,14 @@ export class AppHost {
         this.ports.invalidateAccess(id)
         throw new AppError('应用或权限已变化，请刷新后确认。')
       }
-      if (action === 'add' && 'frontend' in app && !trustedFrontend(app))
-        throw new AppError('此应用版本尚未通过桌面端核验。', 'app-incompatible')
+      if (action !== 'revoke' && 'frontend' in app && (!this.ports.webSource || !webManifest(app)))
+        throw new AppError('服务器未获准分发应用或页面版本不兼容。', 'app-incompatible')
+      let next: AppPolicy = {
+        enabled: true,
+        base_policy_revision: app.policy_revision,
+        granted_permissions: [],
+        granted_scope_ids: [],
+      }
       if (
         action === 'add' &&
         app.granted_permissions.length &&
@@ -356,16 +367,25 @@ export class AppHost {
         ))
       )
         throw new AppError('已取消。', 'paused')
-      if (action === 'allow-records') {
-        if (!canGrantRecords(app)) throw new AppError('应用或权限已变化，请刷新后确认。')
-        if (
-          !(await this.ports.confirm(
-            '允许 Eupho 记录读取全部记录？',
-            `${app.id} · ${app.version}\n${permissions['records.read']}。不包含原件访问权限。授权会保留，可在详情中撤回。`,
-            '允许读取记录',
-          ))
-        )
+      if (typeof action === 'object') {
+        const grant = 'frontend' in app && webGrant(app, action)
+        if (!grant) throw new AppError('应用未声明该权限或已授权，请刷新后确认。', 'invalid-input')
+        const { scope, permission } = grant
+        const detail = [
+          `${app.id} · ${app.version}`,
+          permissions[permission],
+          ...(scope
+            ? [
+                `目标：${scope.target}`,
+                `用途：${scope.purpose}`,
+                `数据类别：${scope.categories.join('、')}`,
+              ]
+            : []),
+          '此授权对整个应用生效，已有授权保留。可在详情中撤回。',
+        ].join('\n')
+        if (!(await this.ports.confirm(`授权给「${app.name}」？`, detail, '确认授权')))
           throw new AppError('已取消。', 'paused')
+        next = grant.policy
       }
       if (action === 'revoke') {
         if (
@@ -381,14 +401,7 @@ export class AppHost {
       // Keep the page on cancellation, but invalidate before sending a mutation:
       // losing the response does not mean the old permissions still apply.
       this.ports.invalidateAccess(id)
-      return summary(
-        await this.ports.api.appAccess(token, app, {
-          enabled: true,
-          base_policy_revision: policy,
-          granted_permissions: action === 'allow-records' ? ['records.read'] : [],
-          granted_scope_ids: [],
-        }),
-      )
+      return summary(await this.ports.api.appAccess(token, app, next), this.ports.webSource)
     })
   }
   draft(ticket: unknown, date: unknown, value: unknown) {

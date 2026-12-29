@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { it, expect } from 'vitest'
 import { TEST_INSTANCE, TEST_ORIGIN, type Metadata } from '../../src/contracts/desktop'
 import {
+  allowsWebApps,
   desktopName,
   environmentFor,
   profileFor,
@@ -39,6 +40,16 @@ it('显式用户目录独立于品牌，也不会向默认用户目录回退', (
 })
 const oldOrigin = 'https://vps-hw.hangjuan.cn:20002'
 const oldInstance = '01a2876b-0107-700f-a334-300d288c7b2c'
+it('分发可执行前端限于当前构建的地址和实例组合，不继承其他测试服或自定义绑定', () => {
+  const test = { origin: TEST_ORIGIN, instanceId: TEST_INSTANCE }
+  expect(allowsWebApps(test)).toBe(true)
+  expect(allowsWebApps({ origin: oldOrigin, instanceId: oldInstance })).toBe(false)
+  expect(allowsWebApps({ origin, instanceId })).toBe(false)
+  expect(allowsWebApps({ ...test, origin })).toBe(false)
+  expect(allowsWebApps({ ...test, instanceId })).toBe(false)
+  expect(allowsWebApps(test, release)).toBe(false)
+  expect(allowsWebApps({ origin, instanceId }, release)).toBe(true)
+})
 it('默认使用 20003，20002 仍是独立的测试环境，地址和身份不能交叉使用', () => {
   expect(profileFor(build).defaultTarget).toEqual({
     origin: 'https://vps-hw.hangjuan.cn:20003',

@@ -43,6 +43,12 @@ export function profileFor(config: Build) {
   return { directory: 'desktop-release', defaultTarget: config.production }
 }
 
+// A manually bound data server is not automatically a software distributor.
+export function allowsWebApps({ origin, instanceId }: Endpoint, config: Build = build) {
+  const { defaultTarget } = profileFor(config)
+  return origin === defaultTarget.origin && instanceId === defaultTarget.instanceId
+}
+
 export function environmentFor(
   origin: string,
   instanceId: string,

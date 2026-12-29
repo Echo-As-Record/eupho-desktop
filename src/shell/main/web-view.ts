@@ -1,9 +1,10 @@
 import { type BrowserWindow, session, WebContentsView } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { ApiError, type EarApi } from '../../infrastructure/http'
 import { unpackFrontend } from '../../infrastructure/web-bundle'
-import { AppError, trustedFrontend } from '../../modules/apps'
+import { AppError, coversGrant, mayInvoke, webManifest } from '../../modules/apps'
 import { SessionError, type Identity } from '../../modules/identity'
 import type { AppGrant, AppSummary, WebApp } from '../../contracts/apps'
 import type { WebBounds, WebEvent, WebHandle } from '../../contracts/desktop'
@@ -114,14 +115,18 @@ function place(parent: BrowserWindow, view: WebContentsView, bounds: unknown) {
   }
 }
 
-function sameAccess(item: AppSummary, app: WebApp) {
+function sameAccess(item: AppSummary | WebApp, app: WebApp) {
+  const manifest = 'frontend' in item ? webManifest(item) : item.webManifest
   return (
     item.enabled &&
+    ('frontend' in item ? item.entry : item.webStatus) === app.entry &&
     item.version === app.version &&
     item.app_revision === app.app_revision &&
     item.policy_revision === app.policy_revision &&
-    item.granted_permissions.length === app.granted_permissions.length &&
-    item.granted_permissions.every((p) => app.granted_permissions.includes(p))
+    coversGrant(item, app) &&
+    coversGrant(app, item) &&
+    isDeepStrictEqual(item.egress_scopes, app.egress_scopes) &&
+    isDeepStrictEqual(manifest, webManifest(app))
   )
 }
 
@@ -139,7 +144,7 @@ export class WebAppView {
   constructor(
     private readonly identity: Identity,
     private readonly api: EarApi,
-    private readonly admit: typeof trustedFrontend = trustedFrontend,
+    private readonly webSource: boolean,
   ) {}
 
   get isOpen() {
@@ -179,8 +184,8 @@ export class WebAppView {
     const item: AppGrant | AppSummary | undefined = items.find((entry) => entry.id === app.id)
     if (!item?.enabled) this.close()
     else if ('app_revision' in item) {
-      if (item.webStatus !== app.entry || !sameAccess(item, app)) this.close()
-    } else if (!app.granted_permissions.every((p) => item.granted_permissions.includes(p))) {
+      if (!sameAccess(item, app)) this.close()
+    } else if (!coversGrant(item, app)) {
       // Personal grants are an upper bound, not the online policy revision.
       this.close()
     }
@@ -188,6 +193,7 @@ export class WebAppView {
   }
 
   async open(parent: BrowserWindow, id: unknown, revision: unknown) {
+    if (!this.webSource) throw new AppError('此服务器未获准分发桌面应用。', 'app-incompatible')
     if (typeof id !== 'string' || typeof revision !== 'string' || this.identity.status.offline)
       throw new AppError('请先连接服务器，刷新应用列表。')
     const account = this.identity.account()
@@ -217,19 +223,13 @@ export class WebAppView {
       guard()
       const item = await this.api.appInfo(token, id)
       guard()
-      if ('frontend' in item && !item.frontend)
+      if (!('frontend' in item) || !webManifest(item))
         throw new AppError('此版本没有兼容的桌面页面。', 'app-incompatible')
-      if (!this.admit(item) || !item.frontend)
-        throw new AppError('此应用版本尚未通过桌面端核验。', 'app-incompatible')
       if (
+        item.id !== id ||
         !item.enabled ||
         item.app_revision !== revision ||
-        (previous &&
-          (!sameAccess(item, previous) ||
-            item.entry !== previous.entry ||
-            item.frontend.sha256 !== previous.frontend?.sha256 ||
-            item.frontend.size !== previous.frontend.size ||
-            item.frontend.runtime !== previous.frontend.runtime))
+        (previous && !sameAccess(item, previous))
       )
         throw new AppError('应用或授权已变化，请刷新后重新打开。')
       return item
@@ -341,13 +341,7 @@ export class WebAppView {
           const current = await lookup(token, app)
           check()
           lifetime.throwIfAborted()
-          const needs = current.needs[method]
-          if (
-            !needs ||
-            needs.scope_ids.length ||
-            !needs.permissions.every((p) => current.granted_permissions.includes(p))
-          )
-            return deny('permission-denied')
+          if (!mayInvoke(current, method)) return deny('permission-denied')
           progress.phase = 'calling'
           const reply = await this.api.webInvoke(token, current, method, args, lifetime, binary)
           progress.phase = 'rechecking'

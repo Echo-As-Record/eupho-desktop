@@ -12,6 +12,17 @@ export type AppPermission = (typeof appPermissions)[number]
 export type AppSlot = 'index' | 'load' | 'save' | 'delete' | 'generate'
 export type AppAction = 'edit' | 'discard' | 'save' | 'delete' | 'generate'
 export type AppScope = { id: string; target: string; purpose: string; categories: string[] }
+// Scope IDs are not sufficient proof of consent. Categories are unique and unordered.
+export function matchesScope(grant: AppScope, declared: AppScope[]) {
+  return declared.some(
+    (s) =>
+      s.id === grant.id &&
+      s.target === grant.target &&
+      s.purpose === grant.purpose &&
+      s.categories.length === grant.categories.length &&
+      grant.categories.every((category) => s.categories.includes(category)),
+  )
+}
 export type AppNeeds = { permissions: AppPermission[]; scope_ids: string[] }
 export type AppExport = {
   service: string
@@ -30,7 +41,7 @@ export type AppGrant = {
 }
 export type AppSummary = AppGrant & {
   webStatus?: 'default' | 'desktop' | 'incompatible' | 'unverified'
-  canGrantRecords?: boolean
+  webManifest?: WebManifest
   app_revision: string
   has_settings?: boolean
   name: string
@@ -38,10 +49,15 @@ export type AppSummary = AppGrant & {
   description: string | null
   egress_scopes: AppScope[]
 }
+export type WebManifest = {
+  frontend: { runtime: string; size: number; sha256: string }
+  requested_permissions: AppPermission[]
+  needs: Record<string, AppNeeds>
+}
 export type WebApp = AppSummary & {
   requested_permissions: AppPermission[]
   entry: 'desktop' | 'default' | null
-  frontend: { runtime: string; size: number; sha256: string } | null
+  frontend: WebManifest['frontend'] | null
   methods: string[]
   needs: Record<string, AppNeeds>
 }
@@ -141,4 +157,8 @@ export type AppSnapshot = {
   draft: AppDraft | null
   pending: { request: AppRequest; time: number } | null
 }
-export type AppChange = 'add' | 'revoke' | 'allow-records'
+export type AppChange =
+  | 'add'
+  | 'revoke'
+  | { allow: Exclude<AppPermission, 'data.egress'> }
+  | { allow: 'data.egress'; scopeId: string }

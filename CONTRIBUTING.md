@@ -36,9 +36,11 @@
 
 内嵌业务页通过 Playwright 上下文的 `page` 事件取得。用 Electron 的 `BrowserWindow.getAllWindows()` 确认只有主窗，核对 `WebContentsView` 边界随侧栏和窗口变化，旧票据不能隐藏或关闭新视图。查找、设置、账号菜单打开时视图隐藏，关闭后恢复且不重复 `ready()`。
 
-先 `npm run build`，再运行 `npm run test:e2e -- tests/e2e/web.spec.ts`。空模板使用内置于测试的 300 字节固定向量。Records 不进产品包也不在 CI 下载：按 [Server 固定归档方法](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8147498204)从 [Records #2](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8152746387) 的 `673ecc7c0783cee113539d506edee32e226af559` 生成 ZIP，核对 22568 字节与摘要，放入 `.cache/e7a53d78e33235a4c8807f04e36e8ce150126bdbf7938b17cd363e193a4b8550.zip` 后再运行。缺包时两条 Records 流程跳过，不能报告通过。所有窗口测试使用独立用户目录和模拟 HTTP；真实联调需另行授权。
+先 `npm run build`，再运行 `npm run test:e2e -- tests/e2e/web*.spec.ts tests/e2e/apps.spec.ts`。空模板、[未内置应用及其升级](tests/e2e/web-generic.spec.ts)和自定义服务器拒绝流程不依赖本地缓存。窗口测试使用独立用户目录和模拟 HTTP；真实联调需另行授权。
 
-二进制接收：构建后执行 `npm run test:e2e -- tests/e2e/web-binary.spec.ts` 和 `npx vitest run tests/unit/web-attachment.test.ts`。[独立测试入口](tests/fixtures/web-binary.mjs)使用正式内嵌视图、preload、身份和 HTTP 适配器，仅在该进程注入合成包准入和模拟响应。不要给空模板或 Records 加测试导出，也不要修改产品准入。确认 [T07 固定 PNG](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/docs/proposals/webview.md#验收清单与待决项) 的摘要、1×1 解码和对象 URL 释放，空 Blob 和 10,000,000 字节边界、错摘要、并发、关闭页面、切号、授权修订变化及发送零调用。超时由单测控制截止信号，不是实网计时。
+Records 不进产品包也不在 CI 下载。按 [Server 固定归档方法](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8147498204)分别从 [Records #2](https://github.com/eupho-project/eupho-records/pull/2) 的 `673ecc7c0783cee113539d506edee32e226af559` 和 [#4](https://github.com/eupho-project/eupho-records/pull/4) 的 `f9aaf5e831f02764f34e70bef9d59e4fef3a84e5` 生成 ZIP，对照[归档表](docs/webview-acceptance.md#准备与停止条件)核对字节数与摘要，放入 `.cache/<完整 SHA-256>.zip`。缺 #2 时跳过三条 Records 流程，仅缺 #4 时跳过一条升级流程，不能报告通过。
+
+二进制接收：构建后执行 `npm run test:e2e -- tests/e2e/web-binary.spec.ts` 和 `npx vitest run tests/unit/web-attachment.test.ts`。[独立测试入口](tests/fixtures/web-binary.mjs)使用正式内嵌视图、preload、身份和 HTTP 适配器，仅在该进程模拟受信来源和 HTTP 响应。不要给空模板或 Records 加测试导出，也不要修改产品准入。确认 [T07 固定 PNG](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/docs/proposals/webview.md#验收清单与待决项) 的摘要、1×1 解码和对象 URL 释放，空 Blob 和 10,000,000 字节边界、错摘要、并发、关闭页面、切号、授权修订变化及发送零调用。超时由单测控制截止信号，不是实网计时。
 
 T09：构建后运行 `npm run test:e2e -- tests/e2e/web.spec.ts tests/e2e/web-binary.spec.ts tests/e2e/microphone.spec.ts`。用 Electron `sendInputEvent` 触发宿主快捷键；取消 Playwright 默认浅色模拟后通过桌面设置切换主题，另用独立包在 `ready()` 前读取颜色。验证返回拦截、未保存时保留或放弃、主窗和客户端退出、打开新应用、退出账号、合成录音收尾。关闭确认使用响应替身；丢弃回执和模拟 `render-process-gone` 事件不等于真实卡死或崩溃。人工另验系统弹窗、真实中文输入法候选词、最大缩放布局、系统手势和异常退出，不用真实资料。
 

@@ -13,11 +13,16 @@
 | 6 传输 | 已实现，真实 M4A 往返通过 | 见下方验证范围 |
 | 6.5 可靠性 | 客户端实现和合成回归已完成 | `dev0-2` 与过渡通道 `dev0-1` 仅供开发，正式 `/api/v1` 未发布；生产服务与保留保障仍见[服务端 #115](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-7861159894) |
 | 7 界面与验收 | 初版工作台已实现 | 按[首版交付条件](README.md#首版交付条件打通原始数据链路)完成双平台验证，区分模拟和真实实例证据 |
-| 8 WebView 业务页 | macOS 主窗口已接入固定模板与 Records；Records 已在 20003 验证单条记录读取和撤权 | 通过[发行前验收](#webview-发行前验收) |
+| 8 WebView 业务页 | 通用宿主已通过 macOS 模拟回归；20003 实测仍是改造前的 Records #2 | 通过[发行前验收](#webview-发行前验收) |
 
 ## WebView 发行前验收
 
 首发依据 [Server #168 的 dev0-3 / App 3.0](https://github.com/eupho-project/eupho-server/blob/c8491b8da8374ab55ebd96b7c62a3a9d4b1326c9/docs/proposals/webview.md#验收清单与待决项)，不把 T12 旧客户端兼容、旧环境部署或跨版本升级作为 Desktop 首发条件。仍须保护本机原件和待传任务，不跨实例补传或复用授权。
+
+2026-12-29 [通用宿主 #27](https://github.com/eupho-project/eupho-desktop/issues/27) 定向验证（macOS arm64 / Electron 45.8.2）：234 项单测和 33 条窗口流程（22 条 WebView、11 条应用与处理器）通过，无跳过。使用模拟 HTTP 和确认框；未验证本次改动在真实 Core、Windows 或安装包上的行为。
+
+- [未内置应用](tests/e2e/web-generic.spec.ts)从零权限启用，按声明授权；未导出和未授权方法零转发。升级后不自动获得外发权限；目录故障期间，个人授权同 ID 换目标仍关闭旧页面。
+- [同一 Desktop 构建](tests/e2e/web.spec.ts)加载 Records #2 后切到 [#4](https://github.com/eupho-project/eupho-records/pull/4)，验证旧页失效、新版默认隐藏基础记录及开关。自定义实例即使可登录且提供已知包，仍不能下载执行或扩权。
 
 2026-12-29 内测默认目标切至 [20003](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-8141423326)。Desktop HTTP 适配器匿名核对 `/info`：实例 ID 一致，Core 0.17.0、`normal`，选用 `dev0-3`。[模拟换服](tests/e2e/identity.spec.ts)覆盖旧默认登录隔离、原件与待传任务保留、切回旧服和显式选择跨重启保留。两个测试实例均禁用自动清理。
 
@@ -38,7 +43,7 @@
 
 仍须按[独立 Core 与 Windows 实机验收单](docs/webview-acceptance.md)确认以下项目，不能用[独立实验](experiments/webview-bridge/README.md)代替：
 
-- [ ] **契约与前端包（T03、T04）。** 固定联调的 `dev0-3`、`eupho.app` 3.0、模板及 Records 修订。主程序按平台和版本选择受审 ZIP，核对来源、大小、SHA-256、入口与解压路径；损坏、越界和超限时拒绝加载，不静默降级。
+- [ ] **契约与前端包（T03、T04）。** 记录联调的 `dev0-3`、`eupho.app` 3.0 和各应用修订。同一 Desktop 构建验证新应用和应用升级。主程序按平台和版本选择受审 ZIP，核对来源、大小、SHA-256、入口与解压路径；损坏、越界和超限时拒绝加载，不静默降级。
 - [ ] **宿主和权限（T05、T06、T10）。** 在目标平台复验临时分区、主帧 Bridge、身份、授权和导出方法。核实实际网络、WebRTC、设备与令牌隔离，更新、重装或切号后重新核对来源，旧页面和在途结果失效。
 - [ ] **交付与交互（T07–T09、T11）。** 在 Windows 和独立 Core 环境复验附件接收、异常与取消；首版只接收，发送必须零转发。双平台人工核对主题、大字布局、中文输入法、返回、原生确认和真实卡死强退；断线或乱序时不重放结果未知的写入。
 - [ ] **空模板与 Records（T01、T02）。** 空模板只启动到 `ready()`，不试调业务方法、不请求数据权限。Records 拒绝授权时不展示记录，获准后能按日倒序分页和刷新，撤权或切号立即清屏。
