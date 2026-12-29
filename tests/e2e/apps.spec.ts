@@ -57,6 +57,7 @@ async function arrange(
 async function launch(run: (page: Page, app: ElectronApplication) => Promise<void>) {
   const app = await electron.launch({
     args: [
+      ...(process.platform === 'win32' ? ['--force-device-scale-factor=1'] : []),
       '--user-data-dir=' + test.info().outputPath('apps-profile'),
       'tests/fixtures/desktop.mjs',
     ],
@@ -134,7 +135,7 @@ test('处理器授权：设置独立于开关，取消、批准、扩权冲突�
     const writes = async () =>
       (await events(app)).filter((e) => /^(processor|access|settings:PUT|revoke):/.test(e))
     await button('设置').click()
-    await button('自动处理').click()
+    await button('模块设置').click()
     await expect(toggle).toBeEnabled()
     await expect(toggle).not.toBeChecked()
     await expect(panel).not.toContainText(daylist)
@@ -847,5 +848,25 @@ test('设置 PUT 在提交后超时：只重读，采用服务器设置不会再
     await open.click()
     await expect(byType).toBeChecked()
     await expect(save).toBeDisabled()
+  })
+})
+
+test('模块设置同时列出处理器与可配置应用，读取偏好不会自动添加或授权', async () => {
+  await launch(async (page, app) => {
+    const { button } = controls(page)
+    await button('设置').click()
+    await button('模块设置').click()
+    await expect(button('处理器设置')).toBeEnabled()
+    const region = page.getByRole('region', { name: '应用偏好' })
+    await expect(region).not.toContainText(daylist)
+    await region.getByRole('button', { name: `设置 ${stats}` }).click()
+    const { dialog, byType, close } = settingsPanel(page)
+    await expect(dialog).toContainText(stats)
+    await expect(byType).toBeEnabled()
+    await close()
+    await expect(button('处理器设置')).toBeVisible()
+    expect(
+      (await events(app)).filter((e) => /^(processor|access|settings:PUT|revoke):/.test(e)),
+    ).toEqual([])
   })
 })

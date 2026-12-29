@@ -3,6 +3,7 @@ import { test, expect, _electron as electron } from '@playwright/test'
 test('桌面布局：最小窗口可访问导航、采集、资料、传输与服务端动作', async () => {
   const app = await electron.launch({
     args: [
+      ...(process.platform === 'win32' ? ['--force-device-scale-factor=1'] : []),
       '--user-data-dir=' + test.info().outputPath('layout-profile'),
       'tests/fixtures/desktop.mjs',
     ],

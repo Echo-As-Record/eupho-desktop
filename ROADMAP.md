@@ -37,6 +37,7 @@
 - [x] [主程序窗口](tests/e2e/web.spec.ts)加载[固定前端包](https://github.com/eupho-project/eupho-server/issues/161#issuecomment-8147498204)：空模板只发一次 `ready()`，错摘要拒绝启动；Records 未授权时零业务请求，主动授权后首次查询、翻页和按日查询通过，撤权关闭页面。
 - [x] [协议协商](tests/unit/http.test.ts)、[入口和导出校验](tests/unit/web-apps.test.ts)、[ZIP 校验](tests/unit/web-bundle.test.ts)及 [dev0-3 目录故障下的原件往返](tests/e2e/identity.spec.ts)。
 - [x] [T05 个人授权回归](tests/e2e/web.spec.ts)：取消移除、授权或撤权保留原页面；目录暂时不可用时仍能从个人授权识别移除或权限缩减。手动刷新清除旧提示。[宿主单测](tests/unit/app-host.test.ts)核对确认后先失效再发请求，不依赖回执。
+- [x] 「模块设置」集中展示处理器与可配置应用。添加[活动时间线合成窗口回归](CONTRIBUTING.md#活动时间线-020-的窗口回归)，验证通用宿主下的授权、时段筛选和撤权关闭。实际部署与跨平台验收另计。
 - [x] [正式 Bridge 接收回归](tests/e2e/web-binary.spec.ts)（独立合成应用）：69 字节 PNG 摘要、1×1 解码、释放对象 URL、空 Blob 和 10,000,000 字节交付通过。错摘要拒收；关闭页面取消，切号或授权修订变化销毁旧页面；并发第二份附件和发送均零转发。[接收单测](tests/unit/web-attachment.test.ts)另验截断、超量、错误头、超时与不重放。
 - [x] [T09 内嵌回归](tests/e2e/web.spec.ts)：单主窗、侧栏收放、窗口调整、弹层隐藏与恢复、旧票据拒绝、首屏变量、深浅主题切换、中文文本插入、缩放与复位、内部返回、未保存确认、主窗关闭、退出和替换应用通过。模拟回执丢失与渲染进程丢失，验证强退和重开；[合成录音关闭收尾](tests/e2e/microphone.spec.ts)通过。系统确认框使用替身。
 - [x] [T06、T10 隔离回归](tests/e2e/web-runtime.spec.ts)：两模拟实例 × 两账号 × 两应用共用同一归档，8 种组合及切回原组合均不继承临时存储。检查主帧连接限制、WebRTC 入口与 UDP 策略、设备权限、弹窗和子帧未直接注入 Bridge；未访问外网或真实设备。

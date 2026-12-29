@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CollectorSettings, Item, Policy } from '../contracts/desktop'
+import type { AppSummary } from '../contracts/apps'
+import type { useCatalog } from './apps/AppCatalog'
 import type { OnlineProcessor } from '../contracts/processors'
 import { Icon } from './Icon'
 import { Message } from './Connection'
@@ -17,7 +19,7 @@ const groups = [
   { id: 'capture', label: '录音与导入', icon: 'mic' },
   { id: 'retention', label: '文件保留时间', icon: 'storage' },
   { id: 'receiver', label: '自动上传', icon: 'upload' },
-  { id: 'processors', label: '自动处理', icon: 'settings' },
+  { id: 'processors', label: '模块设置', icon: 'settings' },
   { id: 'device', label: '空间与权限', icon: 'local' },
 ] as const
 export type SettingsGroup = (typeof groups)[number]['id']
@@ -28,7 +30,8 @@ type Props = {
   close: () => void
   login: () => void
   openServer: () => void
-  configureProcessor: (processor: OnlineProcessor) => void
+  catalog: ReturnType<typeof useCatalog>
+  configureModule: (target: OnlineProcessor | AppSummary) => void
 }
 
 const themes = [
@@ -172,7 +175,8 @@ export function SettingsDialog({
   close,
   login,
   openServer,
-  configureProcessor,
+  catalog,
+  configureModule,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [group, setGroup] = useState(initial)
@@ -303,17 +307,63 @@ export function SettingsDialog({
             {group === 'appearance' && <Appearance session={session} busy={busy} />}
             {group === 'processors' &&
               (!user ? (
-                <p>登录后可管理处理器授权。</p>
+                <p>登录后可管理应用设置和处理器授权。</p>
               ) : snapshot.offline ? (
-                <p>重新连接后可查看和更改授权。</p>
+                <p>重新连接后可查看模块设置和授权。</p>
               ) : !snapshot.info?.api_versions.some((v) => v === 'dev0-2' || v === 'dev0-3') ? (
-                <p>当前服务器不支持处理器授权。</p>
+                <p>当前服务器不支持模块设置。</p>
               ) : (
-                <ProcessorSettings
-                  key={JSON.stringify([snapshot.origin, snapshot.info.instance_id, user.id])}
-                  session={session}
-                  configure={configureProcessor}
-                />
+                <>
+                  <h3>处理器 · 自动处理</h3>
+                  <ProcessorSettings
+                    key={JSON.stringify([snapshot.origin, snapshot.info.instance_id, user.id])}
+                    session={session}
+                    configure={configureModule}
+                  />
+                  <section aria-label="应用偏好">
+                    <div className="row">
+                      <h3>应用偏好</h3>
+                      <button
+                        className="plain"
+                        aria-label="刷新应用列表"
+                        title="刷新应用列表"
+                        disabled={busy || catalog.pending}
+                        onClick={() => void catalog.refresh()}
+                      >
+                        <Icon name="refresh" />
+                      </button>
+                    </div>
+                    <p>可在添加应用前设置。保存不会授予读取权限。</p>
+                    {catalog.issue && <p role="alert">{catalog.issue}</p>}
+                    {catalog.pending ? (
+                      <p>正在读取应用列表…</p>
+                    ) : (
+                      !catalog.issue &&
+                      !catalog.items.some((app) => app.has_settings) && (
+                        <p>当前没有提供个人设置的应用。</p>
+                      )
+                    )}
+                    {catalog.items
+                      .filter((app) => app.has_settings)
+                      .map((app) => (
+                        <div key={app.id} className="setting-row">
+                          <div>
+                            <b>{app.name}</b>
+                            <small>{app.id}</small>
+                          </div>
+                          <button
+                            className="plain"
+                            aria-label={`设置 ${app.name}`}
+                            title="应用设置"
+                            disabled={busy || catalog.pending}
+                            onClick={() => configureModule(app)}
+                          >
+                            <Icon name="gear" />
+                          </button>
+                        </div>
+                      ))}
+                  </section>
+                </>
               ))}
             {group === 'account' && (
               <Account session={session} login={login} openServer={openServer} close={close} />

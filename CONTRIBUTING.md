@@ -46,6 +46,26 @@ T09：构建后运行 `npm run test:e2e -- tests/e2e/web.spec.ts tests/e2e/web-b
 
 T06、T10、T11：构建后运行 `npm run test:e2e -- tests/e2e/web-runtime.spec.ts`。[内嵌视图回归](tests/e2e/web-runtime.spec.ts)在两个模拟实例、两个账号和两个应用间复用同一份 ZIP，核对每个新视图的 localStorage、sessionStorage 与 IndexedDB。只尝试读取包内资源验证 `fetch` 被拒，不向公网发包；检查设备权限状态，不启用硬件。模拟写入已计数后回执流中断、复核失败、业务拒绝、乱序与旧页面迟到结果。另用[协议单测](tests/unit/web-attachment.test.ts)核对业务错误字段与 `202`。这些结果不能替代 Windows、独立 Core、系统网络行为及设备实测。
 
+### 活动时间线 0.2.0 的窗口回归
+
+使用已审阅的 eupho-activities 源码及其 Python 3.14.8 锁定环境，在应用根执行以下命令。只向 Desktop 测试缓存写入固定 ZIP，不随客户端发布。
+
+```bash
+python -B - "$DESKTOP" <<'PY'
+import hashlib, sys
+from pathlib import Path
+from main import archive
+data = archive()
+digest = hashlib.sha256(data).hexdigest()
+assert len(data) == 10753 and digest == "fe12158602d3f365deeb3e057b2030a33155ad67705eb9ad303b88c288315506"
+cache = Path(sys.argv[1]) / ".cache"
+cache.mkdir(exist_ok=True)
+(cache / (digest + ".zip")).write_bytes(data)
+PY
+```
+
+在 Desktop 根构建后运行 `npm run test:e2e -- tests/e2e/web.spec.ts -g 活动时间线`。缺 ZIP 时跳过，不能计为通过。另运行 `npm run test:e2e -- tests/e2e/apps.spec.ts -g 模块设置`。用模拟 HTTP、独立窗口与合成记录检查按时段加载、展开依据、撤权关闭及未授权时设置偏好。固定归档只用于回归测试。
+
 ## 独立实验
 
 修改 [Preview 0.2](experiments/preview-02/README.md) 时，按其指南在独立目录准备依赖和固定的 Server 输入，再执行该目录的 `npm run check`。根目录检查不运行模拟服务，正式构建不依赖 Python 或实验包。不要提交模拟资料库、运行配置、上游副本或验收截图。

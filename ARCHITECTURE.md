@@ -79,7 +79,7 @@ Desktop 负责导航、身份、目录、授权、运行环境和生命周期。
 
 ### 应用与处理器个人设置
 
-按 [D011](DECISIONS.md#d011)，在线目录明确 `has_settings: true` 时，客户端根据 `settings_schema` 展示同一套表单。应用未添加、处理器未授权也能先配置。没有 Web 设置包或页面桥接。
+按 [D011](DECISIONS.md#d011)，在线目录明确 `has_settings: true` 时，客户端根据 `settings_schema` 展示同一套表单。应用未添加、处理器未授权也能先配置。「模块设置」复用当前账号的应用目录和处理器授权列表，按角色与修订打开同一份个人设置表单。没有 Web 设置包或页面桥接。
 
 [个人设置](https://github.com/eupho-project/eupho-server/blob/e6d5c953f84d68f9ac3b7cc023b9e11ca088ce9b/API-Standard.md#模块个人设置)只读写当前用户的 `/users/me/module-settings/{module_id}`。主进程复核实例、身份、在线角色和模块 ID。应用接口核对 `app_revision`，处理器接口 `processorSettings` / `saveProcessorSettings` 核对 `version`。二者都不能用模块版本、策略或文档修订代替 `settings_revision`。
 

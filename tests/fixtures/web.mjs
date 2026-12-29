@@ -60,6 +60,17 @@ export function webFixture() {
       records.app_revision = 'f'.repeat(64)
       records.frontend.default = { runtime: '1.0', size: 16979, sha256: compactDigest }
     },
+    useActivities() {
+      records.id = 'soundlog.activities.timeline'
+      records.name = '活动时间线'
+      records.version = '0.2.0'
+      records.app_revision = 'e'.repeat(64)
+      records.frontend.default = {
+        runtime: '1.0',
+        size: 10753,
+        sha256: 'fe12158602d3f365deeb3e057b2030a33155ad67705eb9ad303b88c288315506',
+      }
+    },
     allow: false,
     ready: 0,
     discard: false,
@@ -152,6 +163,21 @@ export function webFixture() {
           call.method !== 'browse'
         )
           throw Error('Unexpected business call')
+        if (call.app_id === 'soundlog.activities.timeline')
+          return Response.json({
+            scanned: 2,
+            items: [
+              {
+                name: '编程',
+                start: call.arguments.start,
+                end: new Date(Date.parse(call.arguments.start) + 600000).toISOString(),
+                evidence: [
+                  { source: '转写', details: ['我正在写代码'] },
+                  { source: '环境音', details: ['Typing'] },
+                ],
+              },
+            ],
+          })
         if (probe.fault === 'only-base') {
           const base = {
             id: '5',

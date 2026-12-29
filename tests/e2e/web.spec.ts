@@ -14,6 +14,7 @@ type Probe = {
     downloads: number
     revokeRecords(): void
     upgradeRecords(): void
+    useActivities(): void
     allow: boolean
     ready: number
     discard: boolean
@@ -29,6 +30,7 @@ async function launch(
 ) {
   const app = await electron.launch({
     args: [
+      ...(process.platform === 'win32' ? ['--force-device-scale-factor=1'] : []),
       '--user-data-dir=' + test.info().outputPath('web-profile'),
       'tests/fixtures/desktop.mjs',
     ],
@@ -693,5 +695,36 @@ test('Records #2 固定归档：授权、窄屏大字与主题、翻页、按日
     await row.getByRole('button', { name: '撤回授权' }).click()
     await expect.poll(() => reopened.isClosed()).toBe(true)
     await expect(row.getByRole('button', { name: '允许读取记录' })).toBeVisible()
+  })
+})
+
+test('活动时间线：先授权再按时段读取、展开依据、撤权关闭', async () => {
+  test.skip(
+    !existsSync('.cache/fe12158602d3f365deeb3e057b2030a33155ad67705eb9ad303b88c288315506.zip'),
+    '需要本地活动时间线归档',
+  )
+  await launch(async (page, app) => {
+    await app.evaluate(() => (globalThis as typeof globalThis & Probe).webProbe.useActivities())
+    await refresh(page)
+    const title = '活动时间线'
+    const denied = await open(page, app, title)
+    await expect(denied.getByText(/允许读取记录/)).toBeVisible()
+    expect(await calls(app)).toEqual([])
+    await button(page, '详情与权限').click()
+    const row = card(page, title)
+    await app.evaluate(() => {
+      ;(globalThis as typeof globalThis & Probe).webProbe.allow = true
+    })
+    await row.getByRole('button', { name: '允许读取记录' }).click()
+    await expect(row.getByRole('button', { name: '撤回授权' })).toBeVisible()
+    const view = await open(page, app, title)
+    await view.locator('summary').click()
+    await expect(view.getByText('我正在写代码')).toBeVisible()
+    await view.getByLabel('时段', { exact: true }).selectOption('2')
+    await expect.poll(async () => (await calls(app)).length).toBe(2)
+    await expect(view.locator('time')).toContainText('06:00')
+    await button(page, '详情与权限').click()
+    await row.getByRole('button', { name: '撤回授权' }).click()
+    await expect.poll(() => view.isClosed()).toBe(true)
   })
 })
