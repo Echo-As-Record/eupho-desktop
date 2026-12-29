@@ -13,13 +13,15 @@
 | 6 传输 | 已实现，真实 M4A 往返通过 | 见下方验证范围 |
 | 6.5 可靠性 | 客户端实现和合成回归已完成 | `dev0-2` 与过渡通道 `dev0-1` 仅供开发，正式 `/api/v1` 未发布；生产服务与保留保障仍见[服务端 #115](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-7861159894) |
 | 7 界面与验收 | 初版工作台已实现 | 按[首版交付条件](README.md#首版交付条件打通原始数据链路)完成双平台验证，区分模拟和真实实例证据 |
-| 8 WebView 业务页 | 通用宿主已通过 macOS 模拟回归；20003 实测仍是改造前的 Records #2 | 通过[发行前验收](#webview-发行前验收) |
+| 8 WebView 业务页 | 通用宿主已通过 macOS 模拟回归和 20003 Records #4 空账号授权、查询、撤权联调 | 通过[发行前验收](#webview-发行前验收) |
 
 ## WebView 发行前验收
 
 首发依据 [Server #168 的 dev0-3 / App 3.0](https://github.com/eupho-project/eupho-server/blob/c8491b8da8374ab55ebd96b7c62a3a9d4b1326c9/docs/proposals/webview.md#验收清单与待决项)，不把 T12 旧客户端兼容、旧环境部署或跨版本升级作为 Desktop 首发条件。仍须保护本机原件和待传任务，不跨实例补传或复用授权。
 
-2026-12-29 [通用宿主 #27](https://github.com/eupho-project/eupho-desktop/issues/27) 定向验证（macOS arm64 / Electron 45.8.2）：234 项单测和 33 条窗口流程（22 条 WebView、11 条应用与处理器）通过，无跳过。使用模拟 HTTP 和确认框；未验证本次改动在真实 Core、Windows 或安装包上的行为。
+2026-12-29 [20003 通用宿主联调](docs/webview-acceptance.md#通用宿主与-records-4)：`6d8e8b3` 实际下载的 Records 前端与 #4 一致。未授权时零业务请求，授权后空列表、显示基础记录和按日查询通过，撤权清屏、重开拒绝、移除和退出通过。未上传资料；非空列表、第二款在线应用、Windows 和安装包仍待验证。
+
+2026-12-29 [通用宿主 #27](https://github.com/eupho-project/eupho-desktop/issues/27) 定向验证（macOS arm64 / Electron 45.8.2）：234 项单测和 33 条窗口流程（22 条 WebView、11 条应用与处理器）通过，无跳过。以下使用模拟 HTTP 和确认框：
 
 - [未内置应用](tests/e2e/web-generic.spec.ts)从零权限启用，按声明授权；未导出和未授权方法零转发。升级后不自动获得外发权限；目录故障期间，个人授权同 ID 换目标仍关闭旧页面。
 - [同一 Desktop 构建](tests/e2e/web.spec.ts)加载 Records #2 后切到 [#4](https://github.com/eupho-project/eupho-records/pull/4)，验证旧页失效、新版默认隐藏基础记录及开关。自定义实例即使可登录且提供已知包，仍不能下载执行或扩权。
