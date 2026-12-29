@@ -210,7 +210,7 @@ async function checkRawData(page: Page) {
   )
 }
 
-test('dev0-3 目录故障：模块与授权列表 404 不阻断登录、导入、上传和原件回读', async () => {
+test('dev0-3 目录 404 仍能收发原件', async () => {
   await launch('retired-catalog', async (page) => {
     await login(page)
     await page.getByRole('button', { name: '添加应用' }).click()
@@ -221,7 +221,7 @@ test('dev0-3 目录故障：模块与授权列表 404 不阻断登录、导入�
   })
 })
 
-test('自定义目标只提供 dev0-1：重启复核后保留基础资料能力，不显示应用入口', async () => {
+test('dev0-1 重启后仅收发原件', async () => {
   await launch('legacy-alt', async (page) => {
     await page.getByRole('button', { name: '更换服务器' }).click()
     await page.getByLabel('服务器地址').fill('https://desktop-test.invalid')

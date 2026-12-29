@@ -110,6 +110,7 @@ test('本机导入、详情及改名；取消后再转入，失败重试和本�
 test('采集日期排序与选中资料相互独立，窄屏筛选和方向键不丢焦点', async () => {
   const app = await electron.launch({
     args: [
+      ...(process.platform === 'win32' ? ['--force-device-scale-factor=1'] : []),
       '--user-data-dir=' + test.info().outputPath('browser-profile'),
       'tests/fixtures/desktop.mjs',
     ],

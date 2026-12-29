@@ -727,7 +727,8 @@ export function Workspace({
           session={session}
           view={view}
           close={() => setSettings(null)}
-          configureProcessor={setPreferences}
+          catalog={catalog}
+          configureModule={setPreferences}
           login={back}
           openServer={openServer}
         />
