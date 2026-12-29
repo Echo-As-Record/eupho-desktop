@@ -1,40 +1,68 @@
-import type { AppListing, WebApp } from '../../contracts/apps'
+import {
+  appPermissions,
+  matchesScope,
+  type AppGrant,
+  type AppPolicy,
+  type AppScope,
+  type WebApp,
+  type WebManifest,
+} from '../../contracts/apps'
 
-// First intake: only the pinned Template #14 and Records #2 bundles. Matching a
-// server-provided hash alone does not authorize downloading executable code.
-export function trustedFrontend(app: AppListing): app is WebApp {
-  if (!('frontend' in app) || !app.frontend || !app.entry) return false
-  const { sha256, size } = app.frontend
-  if (app.id === 'example.blank.main')
-    return (
-      size === 300 &&
-      sha256 === 'f023263ce643a3669c8f9fb2c3c85a433715618ca2690be1cf566617d03701d0' &&
-      !app.methods.length &&
-      !app.requested_permissions.length &&
-      !app.egress_scopes.length
-    )
-  const browse = app.needs.browse
+// The HTTP adapter has already selected the platform entry and validated the
+// directory. A manifest is a snapshot for comparison, never authority from IPC.
+export function webManifest(app: WebApp): WebManifest | undefined {
+  const { frontend, requested_permissions, needs } = app
+  if (!app.entry || frontend?.runtime !== '1.0') return
+  return { frontend, requested_permissions, needs }
+}
+
+export function coversGrant(current: AppGrant, required: AppGrant) {
   return (
-    app.id === 'eupho.records.main' &&
-    size === 22568 &&
-    sha256 === 'e7a53d78e33235a4c8807f04e36e8ce150126bdbf7938b17cd363e193a4b8550' &&
-    app.methods.length === 1 &&
-    app.methods[0] === 'browse' &&
-    app.requested_permissions.length === 1 &&
-    app.requested_permissions[0] === 'records.read' &&
-    !app.egress_scopes.length &&
-    !!browse &&
-    !browse.scope_ids.length &&
-    browse.permissions.length === 1 &&
-    browse.permissions[0] === 'records.read'
+    required.granted_permissions.every((p) => current.granted_permissions.includes(p)) &&
+    required.granted_scopes.every((scope) => matchesScope(scope, current.granted_scopes))
   )
 }
 
-export function canGrantRecords(app: AppListing) {
+export function mayInvoke(app: WebApp, method: string) {
+  const needs = app.needs[method]
   return (
-    trustedFrontend(app) &&
     app.enabled &&
-    app.id === 'eupho.records.main' &&
-    !app.granted_permissions.length
+    app.methods.includes(method) &&
+    !!needs &&
+    needs.permissions.every((p) => app.granted_permissions.includes(p)) &&
+    needs.scope_ids.every((id) => app.granted_scopes.some((s) => s.id === id))
   )
+}
+
+// One explicit user choice at a time. Never accept a replacement policy, an
+// external destination or a human-readable permission description from the UI.
+export function webGrant(app: WebApp, action: unknown) {
+  if (
+    !app.enabled ||
+    !action ||
+    typeof action !== 'object' ||
+    Array.isArray(action) ||
+    !Object.hasOwn(action, 'allow')
+  )
+    return
+  const input = action as Record<string, unknown>
+  const permission = appPermissions.find((p) => p === input.allow)
+  if (!permission || !app.requested_permissions.includes(permission)) return
+  const permissions = [...app.granted_permissions]
+  const ids = app.granted_scopes.map((s) => s.id)
+  let scope: AppScope | undefined
+  if (permission === 'data.egress') {
+    if (Object.keys(input).length !== 2 || !Object.hasOwn(input, 'scopeId')) return
+    scope = app.egress_scopes.find((s) => s.id === input.scopeId)
+    if (!scope || ids.includes(scope.id)) return
+    ids.push(scope.id)
+  } else if (Object.keys(input).length !== 1 || permissions.includes(permission)) return
+  if (!permissions.includes(permission)) permissions.push(permission)
+  const policy: AppPolicy = {
+    enabled: true,
+    base_policy_revision: app.policy_revision,
+    granted_permissions: permissions,
+    granted_scope_ids: ids,
+  }
+  return { policy, permission, scope }
 }

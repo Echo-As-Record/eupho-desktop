@@ -1,4 +1,4 @@
-// Standalone test main: no changes to the desktop's pinned application list.
+// Standalone test main: both simulated Core instances are test distributors.
 import { app, BrowserWindow, protocol } from 'electron'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
@@ -184,11 +184,7 @@ async function request({ origin, instanceId }, identity, url, init) {
 function bind(server) {
   const api = new EarApi((url, init) => request(server, identity, url, init), server)
   const identity = new Identity(api, '01941f29-7c00-7a31-8d92-34a6d38c1e71', server.instanceId)
-  const host = new WebAppView(
-    identity,
-    api,
-    (entry) => modules.some((m) => entry.id === m.id) && entry.frontend?.sha256 === digest,
-  )
+  const host = new WebAppView(identity, api, true)
   return { server, identity, host }
 }
 void app.whenReady().then(async () => {

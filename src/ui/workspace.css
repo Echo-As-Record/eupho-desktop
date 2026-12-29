@@ -601,7 +601,12 @@
 .catalog-details .actions {
   margin-top: 9px;
   justify-content: flex-start;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.catalog-details .app-scope {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
 }
 .catalog-details button.link.danger {
   margin: 0;

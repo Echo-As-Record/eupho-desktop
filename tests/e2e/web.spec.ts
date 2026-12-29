@@ -13,6 +13,7 @@ type Probe = {
     fault: string
     downloads: number
     revokeRecords(): void
+    upgradeRecords(): void
     allow: boolean
     ready: number
     discard: boolean
@@ -22,7 +23,10 @@ type Probe = {
 type Lifecycle = {
   eupho: EventTarget & { setTitle(title: string): void; setDirty(value: boolean): void }
 }
-async function launch(run: (page: Page, app: ElectronApplication) => Promise<void>) {
+async function launch(
+  run: (page: Page, app: ElectronApplication) => Promise<void>,
+  custom = false,
+) {
   const app = await electron.launch({
     args: [
       '--user-data-dir=' + test.info().outputPath('web-profile'),
@@ -32,6 +36,13 @@ async function launch(run: (page: Page, app: ElectronApplication) => Promise<voi
   })
   try {
     const page = await app.firstWindow()
+    if (custom) {
+      await button(page, '更换服务器').click()
+      await page.getByLabel('服务器地址').fill('https://desktop-test.invalid')
+      await button(page, '检查服务器').click()
+      await button(page, '确认切换').click()
+      await expect(page.getByText('服务器已切换，请登录。')).toBeVisible()
+    }
     await page.getByLabel('用户名').fill('test_user')
     await page.getByLabel('密码', { exact: true }).fill('synthetic-only')
     await page.getByRole('button', { name: '登录', exact: true }).click()
@@ -133,6 +144,25 @@ const refresh = (page: Page) => page.getByRole('button', { name: '刷新', exact
 const oldOpen = (page: Page) =>
   page.evaluate(() => window.ear.appOpen('example.blank.main', 'a'.repeat(64)))
 
+test('自定义 dev0-3 实例可登录，但不能分发已知应用或扩权', async () => {
+  await launch(async (page, app) => {
+    const row = card(page, '空白应用')
+    await expect(row).toContainText('此服务器未获准分发桌面应用')
+    await expect(row.getByRole('button', { name: '打开' })).toBeDisabled()
+    const denied = { ok: false, code: 'app-incompatible' }
+    expect(await oldOpen(page)).toMatchObject(denied)
+    expect(
+      await page.evaluate(() =>
+        window.ear.appChange('eupho.records.main', 'b'.repeat(64), '1'.repeat(64), {
+          allow: 'records.read',
+        }),
+      ),
+    ).toMatchObject(denied)
+    expect(await downloads(app)).toBe(0)
+    expect(await surface(app)).toMatchObject({ count: 0 })
+  }, true)
+})
+
 test('T05 取消移除保留未保存页面和临时存储', async () => {
   await launch(async (page, app) => {
     const web = await open(page, app, '空白应用')
@@ -173,19 +203,21 @@ test('T06 同修订换包关闭旧页面，保留移除入口；不兼容的 des
   await launch(async (page, app) => {
     const web = await open(page, app, '空白应用')
     const row = card(page, '空白应用')
-    await fault(app, 'unverified')
+    await fault(app, 'changed-hash')
     await refresh(page)
-    await expect(row).toContainText('未通过桌面端核验')
     await expect.poll(() => web.isClosed()).toBe(true)
-    await expect(row.getByRole('button', { name: '打开' })).toBeDisabled()
+    await expect(row.getByRole('button', { name: '打开' })).toBeEnabled()
     await expect(row.getByRole('button', { name: '移除应用' })).toBeEnabled()
-    expect(await oldOpen(page)).toMatchObject({ ok: false, code: 'app-incompatible' })
+    expect(await downloads(app)).toBe(1)
+    expect(await oldOpen(page)).toMatchObject({ ok: false, code: 'integrity' })
+    expect(await downloads(app)).toBe(2)
+    expect(await surface(app)).toMatchObject({ windows: 1, count: 0 })
     await fault(app, 'runtime')
     await refresh(page)
     await expect(row).toContainText('没有兼容的桌面页面')
     await expect(row.getByRole('button', { name: '添加到侧栏' })).toBeDisabled()
     expect(await oldOpen(page)).toMatchObject({ ok: false, code: 'app-incompatible' })
-    expect(await downloads(app)).toBe(1)
+    expect(await downloads(app)).toBe(2)
   })
 })
 
@@ -469,6 +501,66 @@ test('T09 关闭回执丢失时合并重复请求，允许等待或强制关闭�
 })
 
 const recordsZip = '.cache/e7a53d78e33235a4c8807f04e36e8ce150126bdbf7938b17cd363e193a4b8550.zip'
+const compactZip = '.cache/fed3142bb9914881f61681f99ca554dfa24e58cb7a384eb2f8931cee126af9ea.zip'
+
+test('同一宿主内 Records #2 升级到 #4：替换页面、新版默认隐藏及按需显示基础记录', async () => {
+  test.skip(
+    !existsSync(recordsZip) || !existsSync(compactZip),
+    '需要本地 Records #2 和 #4 两份固定 ZIP',
+  )
+  await launch(async (page, app) => {
+    await fault(app, 'only-base')
+    const row = card(page, 'Eupho 记录')
+    await row.getByRole('button', { name: '详情与权限' }).click()
+    await app.evaluate(() => {
+      ;(globalThis as typeof globalThis & Probe).webProbe.allow = true
+    })
+    await row.getByRole('button', { name: '允许读取记录' }).click()
+    await expect(row.getByRole('button', { name: '撤回授权' })).toBeEnabled()
+    const old = await open(page, app, 'Eupho 记录')
+    await expect(old.getByText('合成基础记录')).toBeVisible()
+    await expect(old.locator('article time small')).toHaveCount(1)
+    await old.evaluate(() => localStorage.setItem('previous', 'synthetic'))
+    await app.evaluate(() => (globalThis as typeof globalThis & Probe).webProbe.upgradeRecords())
+    await refresh(page)
+    await expect.poll(() => old.isClosed()).toBe(true)
+    await expect(page.getByRole('heading', { name: '记录', exact: true })).toBeVisible()
+    expect(
+      await page.evaluate(() => window.ear.appOpen('eupho.records.main', 'b'.repeat(64))),
+    ).toMatchObject({ ok: false, code: 'app-changed' })
+    expect(await downloads(app)).toBe(1)
+    const web = await open(page, app, '记录')
+    expect(await downloads(app)).toBe(2)
+    expect(await web.evaluate(() => localStorage.getItem('previous'))).toBeNull()
+    const toggle = button(web, '显示基础记录')
+    const status = web.getByRole('status')
+    const feed = web.getByRole('main', { name: '记录列表' })
+    await expect(web.getByRole('navigation', { name: '浏览范围' })).toBeVisible()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await expect(status).toHaveText('已上传 1 份数据，还没有处理结果')
+    await expect(feed.getByRole('article')).toHaveCount(0)
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(feed.getByText('合成基础记录')).toBeVisible()
+    await expect(feed.locator('article time small')).toHaveCount(0)
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await expect(status).toHaveText('已上传 1 份数据，还没有处理结果')
+    await expect(feed.getByRole('article')).toHaveCount(0)
+    const request = {
+      app_id: 'eupho.records.main',
+      app_revision: 'f'.repeat(64),
+      method: 'browse',
+      arguments: {},
+    }
+    expect(await calls(app)).toEqual([
+      { ...request, app_revision: 'b'.repeat(64) },
+      request,
+      { ...request, arguments: { base: true } },
+      request,
+    ])
+  })
+})
 
 async function checkReaderTheme(page: Page, app: ElectronApplication, web: Page) {
   // Resize only the isolated view: the workspace minimum width is 800 DIP.

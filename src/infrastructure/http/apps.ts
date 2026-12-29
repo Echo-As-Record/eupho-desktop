@@ -1,5 +1,6 @@
 import {
   appPermissions,
+  matchesScope,
   type AppCall,
   type AppExport,
   type AppGrant,
@@ -187,17 +188,6 @@ function scopes(value: unknown): AppScope[] {
       categories,
     }
   })
-}
-
-function matchesScope(grant: AppScope, declared: AppScope[]) {
-  return declared.some(
-    (s) =>
-      s.id === grant.id &&
-      s.target === grant.target &&
-      s.purpose === grant.purpose &&
-      s.categories.length === grant.categories.length &&
-      subset(grant.categories, s.categories),
-  )
 }
 
 function appGrant(m: Record<string, unknown>): AppGrant {

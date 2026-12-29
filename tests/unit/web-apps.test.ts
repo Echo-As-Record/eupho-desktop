@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AppPolicy } from '../../src/contracts/apps'
 import { TEST_INSTANCE, TEST_ORIGIN } from '../../src/contracts/desktop'
 import { EarApi } from '../../src/infrastructure/http'
-import { trustedFrontend } from '../../src/modules/apps'
+import { coversGrant, mayInvoke, webManifest } from '../../src/modules/apps'
 import { accessBody } from '../../src/infrastructure/http/apps'
 import { webAccessResult, webCall, webCatalog } from '../../src/infrastructure/http/web-apps'
 
@@ -33,34 +33,45 @@ const records = {
 const parse = (item: unknown) => webCatalog({ modules: [item] })[0]!
 const app = parse(records)
 
-it('执行资格同时绑定已核对的归档、应用身份、导出与权限', () => {
-  const frontend = {
-    default: {
-      runtime: '1.0',
-      size: 22568,
-      sha256: 'e7a53d78e33235a4c8807f04e36e8ce150126bdbf7938b17cd363e193a4b8550',
-    },
-  }
-  const fixed = { ...records, frontend }
-  expect(trustedFrontend(parse(fixed))).toBe(true)
-  for (const item of [
-    records,
-    { ...fixed, id: blank.id },
-    { ...fixed, exports: { browse: {} } },
-    { ...fixed, exports: { ...records.exports, other: {} } },
-    { ...fixed, requested_permissions: ['records.read', 'model.invoke'] },
-    { ...fixed, frontend: { default: { ...frontend.default, size: 300 } } },
-  ]) {
-    expect(trustedFrontend(parse(item))).toBe(false)
-  }
+it('清单不按内置应用名称、导出方法或旧包摘要筛选，仍要求运行时兼容', () => {
+  const fresh = parse({ ...blank, id: 'demo.board.main', exports: { paint: {} } })
+  expect(webManifest(fresh)).toEqual({
+    frontend: bundle,
+    requested_permissions: [],
+    needs: { paint: { permissions: [], scope_ids: [] } },
+  })
+  expect(webManifest({ ...fresh, entry: null })).toBeUndefined()
+  expect(webManifest({ ...fresh, frontend: { ...bundle, runtime: '2.0' } })).toBeUndefined()
+  expect(mayInvoke(fresh, 'paint')).toBe(true)
+  expect(mayInvoke(fresh, 'browse')).toBe(false)
+  expect(mayInvoke({ ...fresh, enabled: false }, 'paint')).toBe(false)
+  expect(mayInvoke(app, 'browse')).toBe(false)
 })
 
-it('Records #2 拒绝旧归档和长度正确但摘要错误的归档', () => {
-  const previous = '05a554a26b066abdb8e5cb6be0b3899bd57596b65b428d1c8f91804657766c23'
-  for (const size of [21989, 22568]) {
-    const frontend = { default: { runtime: '1.0', size, sha256: previous } }
-    expect(trustedFrontend(parse({ ...records, frontend }))).toBe(false)
+it('调用需要全部权限及指定外发范围；个人授权缩减或范围语义变化不能保留页面', () => {
+  const a = { id: 'a', target: 'a.invalid', purpose: '合成测试', categories: ['audio', 'note'] }
+  const b = { ...a, id: 'b', target: 'b.invalid' }
+  const permissions = ['data.egress', 'model.invoke']
+  const spec = {
+    ...blank,
+    requested_permissions: permissions,
+    egress_scopes: [a, b],
+    exports: { run: { permissions, scope_ids: ['a', 'b'] } },
   }
+  const full = parse({ ...spec, granted_permissions: permissions, granted_scopes: [a, b] })
+  expect(mayInvoke(full, 'run')).toBe(true)
+  expect(mayInvoke({ ...full, granted_permissions: ['data.egress'] }, 'run')).toBe(false)
+  expect(mayInvoke({ ...full, granted_scopes: [b] }, 'run')).toBe(false)
+  expect(
+    coversGrant({ ...full, granted_scopes: [b, { ...a, categories: ['note', 'audio'] }] }, full),
+  ).toBe(true)
+  for (const granted_scopes of [
+    [a],
+    [a, { ...b, target: 'c.invalid' }],
+    [a, { ...b, purpose: '变化' }],
+    [a, { ...b, categories: ['note'] }],
+  ])
+    expect(coversGrant({ ...full, granted_scopes }, full)).toBe(false)
 })
 
 it('前端下载只接收同修订完整 ZIP，拒绝部分内容、头不匹配、短流和超量', async () => {

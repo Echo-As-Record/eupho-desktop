@@ -39,23 +39,25 @@ Eupho Desktop 更名保留 [原有内部配置根目录](src/shell/main/environm
 | Capture 采集管理 | 内置采集器、权限、配置、运行任务 | 任务开始时固定空间，接收采集结果并交给 Raw Data。采集器无权读取令牌、写业务表或直接上传。 |
 | Raw Data 原始数据 | 不可变的 14 个字段、原件、本地副本索引及展示名 | 按空间保存、查询、校验和读取。区分首次创建与保留身份的接收。数据本身没有全局“已上传”标志。 |
 | Transfer 传输管理 | 上传授权、目标、队列、进度、重试和回执 | 按任务读取指定副本，通过 Identity 核对目标，负责上传与下载。设备签收不等于服务端持久化。 |
-| Apps 声明式宿主 | 当前账号、模块 ID、契约指纹、短期页面票据、文档基线 | 经身份模块调用已登记服务，向渲染器返回白名单投影，不提供任意请求或文件接口。 |
+| Apps 应用宿主 | 当前账号、模块 ID、契约与授权修订、短期页面票据 | `dev0-3` 按声明授权并在隔离视图运行应用；`dev0-2` 保留声明式页面和草稿。均不提供任意请求或文件接口。 |
 | Processors 自动处理 | 在线声明、当前生效范围、本人授权上限和个人设置 | 仅依赖契约与 Identity。主进程分别核对设置与授权，不访问上传队列或本机原件。 |
 
 Electron 宿主组装模块并校验 IPC；React 展示状态并发出操作意图。业务模块通过公开能力接口协作，文件系统、SQLite、HTTP、系统凭据和原生采集由适配器实现。Capture 和 Transfer 都可使用 Raw Data，但 Raw Data 不调用 Transfer，保存成功本身不触发上传授权。
 
 ### WebView 应用宿主
 
-首发业务页按 [Core 0.16.0 开发契约](https://github.com/eupho-project/eupho-server/blob/c8491b8da8374ab55ebd96b7c62a3a9d4b1326c9/API-Standard.md)实现。`dev0-3` 目录使用[独立解析器](src/infrastructure/http/web-apps.ts)，不把新版调用发到旧槽位。启用、设置、授权分开；读取全部记录须从桌面目录主动确认，网页不能更改授权。
+Desktop 负责导航、身份、目录、授权、运行环境和生命周期。应用交付业务页面和方法；展示哪些记录、如何筛选或分页由应用决定。`dev0-3` 目录使用[独立解析器](src/infrastructure/http/web-apps.ts)，不把新版调用发到旧槽位。契约见 [App 3.0](https://github.com/eupho-project/eupho-server/blob/7109e41321f985d367b3255fe1bb480469d010dd/docs/protocol/app.md#L32-L43)、[应用 HTTP](https://github.com/eupho-project/eupho-server/blob/7109e41321f985d367b3255fe1bb480469d010dd/docs/api/apps.md#L14-L31)和[开发文档站](https://eupho-project.github.io/docs/eupho/dev/)。
 
-- [准入](src/modules/apps/web.ts)绑定固定模块 ID、导出方法、权限、字节数与已核对的 ZIP 摘要。先选 `desktop`，未提供才选 `default`，只支持 Runtime 1.0。服务端返回的摘要不能单独授权执行。
+- [分发来源](src/shell/main/environment.ts)必须同时匹配当前构建指定的 HTTPS 地址和实例 ID。内测仅 20003；旧测试服、手动绑定或 `normal` 状态本身不授予分发资格。不受信时禁止添加、打开和扩权，保留撤权与移除。宿主依赖受信 Core 对安装和更新的审核；SHA-256 只验证交付与声明一致，不能证明代码可信。
+- [准入](src/modules/apps/web.ts)按目录声明，不预置应用 ID、业务方法或 ZIP 摘要。先选 `desktop`，未提供才选 `default`，只支持 Runtime 1.0。入口不兼容或下载校验失败不得回退。即使修订未变，观察到包摘要、导出要求或权限声明变化也关闭旧页面。
+- 启用、设置、授权分开。每次仅合并一项已声明的已知权限或一个外发范围。主进程重读在线声明，按当前账号和应用进行原生确认，以在线策略修订完整替换授权；网页不能扩权。`data.egress` 与非空外发范围必须同时具备，范围 ID 相同但目标、用途或数据类别改变不继承批准。声明和授权不代表 Core 已开放相应服务。
 - 目录摘要由宿主投影已核验入口或不可用原因。刷新只对请求开始时的视图生效；应用消失、停用、准入失败、入口、版本、修订或已授权限变化即关闭页面。启动和业务调用不信任 UI 摘要，另取目录核验。重装不复用旧包或旧存储；若服务端前后返回完全相同的声明且未观察到卸载，客户端不能单凭目录识别重装。
 - 取消移除或授权变更本身不销毁页面。用户确认并通过会话复核后，在发送变更前使旧页面失效，不依赖写入回执。个人授权列表独立复核已打开页面：缺项、停用或已批准上限不再覆盖页面权限时关闭，即使在线目录暂时不可用；不拿个人撤销修订与在线策略修订比较。
 - [网络适配](src/infrastructure/http/index.ts)校验附件响应及实际长度；[内存解包](src/infrastructure/web-bundle/index.ts)核对 SHA-256、ZIP32 目录、路径、文件类型、CRC 及实际解压大小，不落盘。仅 Store / Deflate，包与单文件各 32 MiB、总计 128 MiB、4096 项。全包通过并复核资格后才启动。
 - [内嵌宿主](src/shell/main/web-view.ts)在主窗口挂载单个 `WebContentsView`，不新建业务窗口。每次新建临时分区，只服务已验证资源，拒绝外部导航、弹窗、设备权限与下载。使用沙箱和专用 [preload](src/shell/preload/web.ts)，不暴露桌面 `window.ear`。首次显示等待 `ready()` 和有效布局，不试调方法。
 - [工作台占位区](src/ui/apps/WebSurface.tsx)报告侧栏右侧、标题下方的 CSS 坐标，主进程按主窗缩放转换为 DIP 并限制范围。仅可信工作台主帧可按当前视图票据布局和请求离开。原生视图在 DOM 上层，查找、设置、账号菜单及权限管理期间隐藏，不重建。销毁时移除视图并显式关闭其 `webContents`；业务渲染进程丢失后由工作台提供手动重试。
 - 分区不持久化，也不与主窗口共享；同一实例、账号、模块重开同样不继承存储。CSP 禁用连接、子帧及 Worker；权限策略和会话处理器拒绝设备、位置和屏幕共享。业务主帧在应用脚本之前禁用 `RTCPeerConnection`、其 WebKit 别名和 `WebTransport`，视图同时限制非代理 UDP。这是针对受审应用的多层限制，不是系统级断网保证。子帧不直接注入 Bridge；同源内容仍按应用自身代码对待。
-- Bridge 支持 `ready()`、JSON 调用、Blob 接收、临时存储标识和主题事件。调用前后复核会话、启用状态、契约与授权修订。生产准入仍只有空模板和 Records，唯一业务方法是授权后的 `browse`，二者均未增加附件方法。未实现远端撤权实时推送、持久分区或崩溃后草稿恢复，不能用现有隔离措施推断任意第三方脚本均可安全运行。
+- Bridge 支持 `ready()`、JSON 调用、Blob 接收、临时存储标识和主题事件。只转发显式导出且全部权限和范围均获批准的方法；空导出不允许任何调用。调用前后复核会话、启用状态、契约与授权修订。未实现远端撤权实时推送、持久分区或崩溃后草稿恢复，不能用现有隔离措施推断任意第三方脚本均可安全运行。
 - [业务错误](src/infrastructure/http/web-apps.ts)仅接受 `dev0-3` 应用调用的 `422 application/problem+json`，要求正文状态一致、完整 `type` 为 `https://example.com/problems/app-error` 且符合 [Core AppFailure](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/src/eupho_core/modules/models.py)。像成功结果一样复核资格后，仅向调用页投影 `source: 'app'`、`code`、`message` 和可选 `details`。其他错误属平台；业务数据不能发起授权或重试。调用前拒绝和明确的参数校验错误可标为 `not_started`；交付后断流、无法辨别的 422 或复核失败不推断未执行，不自动重放。JSON `202` 原样交付业务对象，只表示已受理，附件仍限 `200`。
 - [页面生命周期](src/shell/main/web-lifecycle.ts)按 [W5](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/docs/proposals/webview.md#w5-javascript-bridge)区分返回、正常关闭和失效。主帧 `setTitle` 只能追加受限副标题，`setDirty` 是页面级提示，不代表已保存。`backrequest` 同步取消表示页面已处理；否则进入正常关闭。离开业务页、关闭主窗、退出客户端和替换应用共用关闭确认。`beforeclose` 不可取消；各事件分别最多等待 750 ms（桌面端策略），只接收本视图当前序号的回执。关闭未响应或有未保存标记时由宿主确认，默认保留页面。确认后才继续主窗的录音收尾。退出账号、切号、撤权、目录刷新发现修订变化或渲染进程丢失时直接销毁、取消在途接收，不等待事件、不重放。
 - 沙箱 preload 在应用脚本前注入 `--eupho-*` 和 `color-scheme`。Electron 的 `nativeTheme` 跟随宿主选择，页面根据 `prefers-color-scheme` 更新配色后通知 `themechange`，不重载页面。验收见 [W6、T07、T09](https://github.com/eupho-project/eupho-server/pull/170)。宿主处理 80%–200% 页面缩放，跳过输入法组合按键，macOS 保留 Option + 方向键编辑文本。

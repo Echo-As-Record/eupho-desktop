@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { TEST_ORIGIN, testTargets } from '../../dist/contracts/desktop.js'
 import { createAppsFixture } from './apps.mjs'
 import { webFixture } from './web.mjs'
+import { genericFixture } from './web-generic.mjs'
 const { Response } = globalThis
 const user = { id: 1, username: 'test_user', display_name: 'Test', is_admin: false }
 const token = 'synthetic-session'
@@ -28,8 +29,15 @@ let bytes
 const transferTest = process.env.EAR_FAKE_STATE === 'transfer'
 const previous = testTargets[1]
 const legacyAlt = process.env.EAR_FAKE_STATE === 'legacy-alt'
-const web = process.env.EAR_FAKE_STATE === 'web'
-const apps = web ? webFixture() : process.env.EAR_FAKE_STATE === 'apps' ? createAppsFixture() : null
+const generic = process.env.EAR_FAKE_STATE === 'web-generic'
+const web = process.env.EAR_FAKE_STATE === 'web' || generic
+const apps = generic
+  ? genericFixture()
+  : web
+    ? webFixture()
+    : process.env.EAR_FAKE_STATE === 'apps'
+      ? createAppsFixture()
+      : null
 dialog.showSaveDialog = async () => ({
   canceled: false,
   filePath: path.join(app.getPath('userData'), 'verified.m4a'),
@@ -66,8 +74,8 @@ globalThis.fetch = async (url, init) => {
   if (![TEST_ORIGIN, previous.origin, alt].includes(origin)) throw new Error('Unexpected origin')
   const legacy = legacyAlt && origin === alt
   const current =
-    origin === TEST_ORIGIN &&
-    (web || process.env.EAR_FAKE_STATE === 'retired-catalog' || transferTest)
+    (web && (origin === TEST_ORIGIN || origin === alt)) ||
+    (origin === TEST_ORIGIN && (process.env.EAR_FAKE_STATE === 'retired-catalog' || transferTest))
   const versions = current
     ? ['dev0-3', 'dev0-2', 'dev0-1']
     : legacy

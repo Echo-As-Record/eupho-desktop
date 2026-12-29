@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileImport } from '../../collectors/file-import'
 import { microphone } from '../../collectors/microphone'
 import { WavRecorder } from '../../infrastructure/audio'
-import { build, environmentFor, profileFor, reservedTestTarget } from './environment'
+import { allowsWebApps, build, environmentFor, profileFor, reservedTestTarget } from './environment'
 import { isNewerProtocol, type DesktopBridge, type Snapshot } from '../../contracts/desktop'
 import {
   ApiError,
@@ -91,7 +91,8 @@ export async function registerDesktop(
       })
       return result.response === 1 && current() === win && !win.isDestroyed()
     }
-    const web = new WebAppView(identity, api)
+    const webSource = allowsWebApps(binding)
+    const web = new WebAppView(identity, api, webSource)
     return {
       origin,
       environment: environmentFor(origin, instanceId),
@@ -101,6 +102,7 @@ export async function registerDesktop(
       web,
       apps: new AppHost(identity, {
         api,
+        webSource,
         invalidateAccess: (id) => web.close(id),
         ticket: uuid7,
         available: () => drafts.available(),

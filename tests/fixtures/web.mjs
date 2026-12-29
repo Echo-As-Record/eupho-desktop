@@ -10,6 +10,7 @@ const blank = Buffer.from(
 )
 const { Response } = globalThis
 const digest = 'e7a53d78e33235a4c8807f04e36e8ce150126bdbf7938b17cd363e193a4b8550'
+const compactDigest = 'fed3142bb9914881f61681f99ca554dfa24e58cb7a384eb2f8931cee126af9ea'
 
 export function webFixture() {
   const common = {
@@ -54,6 +55,11 @@ export function webFixture() {
     revokeRecords() {
       records.granted_permissions = []
     },
+    upgradeRecords() {
+      records.name = '记录'
+      records.app_revision = 'f'.repeat(64)
+      records.frontend.default = { runtime: '1.0', size: 16979, sha256: compactDigest }
+    },
     allow: false,
     ready: 0,
     discard: false,
@@ -66,7 +72,7 @@ export function webFixture() {
         probe.prompts.push([options.buttons[1], options.defaultId, options.cancelId])
         return probe.discard ? 1 : 0
       }
-      return probe.allow && ['允许读取记录', '撤回授权'].includes(options.buttons[1]) ? 1 : 0
+      return probe.allow && ['确认授权', '撤回授权'].includes(options.buttons[1]) ? 1 : 0
     },
     respond(path, init) {
       if (path === '/modules') {
@@ -74,7 +80,7 @@ export function webFixture() {
         if (['catalog', 'catalog-revoked'].includes(probe.fault))
           return new Response(null, { status: 503 })
         if (probe.fault === 'removed') return Response.json({ modules: [records] })
-        if (probe.fault === 'unverified')
+        if (probe.fault === 'changed-hash')
           return Response.json({
             modules: [
               {
@@ -123,7 +129,9 @@ export function webFixture() {
         const data =
           app === template
             ? Buffer.from(blank)
-            : readFileSync(new URL(`../../.cache/${digest}.zip`, import.meta.url))
+            : readFileSync(
+                new URL(`../../.cache/${records.frontend.default.sha256}.zip`, import.meta.url),
+              )
         if (probe.fault === 'hash') data[0] ^= 1
         return new Response(data, {
           headers: {
@@ -144,6 +152,23 @@ export function webFixture() {
           call.method !== 'browse'
         )
           throw Error('Unexpected business call')
+        if (probe.fault === 'only-base') {
+          const base = {
+            id: '5',
+            type: 'base',
+            content: '合成基础记录',
+            started_at: '2026-12-27T10:01:00Z',
+            ended_at: '2026-12-27T10:01:05Z',
+          }
+          if (records.frontend.default.sha256 === digest)
+            return Response.json({ items: [base], next_cursor: null })
+          const show = call.arguments.base === true
+          return Response.json({
+            items: show ? [base] : [],
+            skipped: show ? 0 : 1,
+            next_cursor: null,
+          })
+        }
         const next = !!call.arguments.cursor
         return Response.json({
           items: [

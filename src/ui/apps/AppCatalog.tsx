@@ -15,7 +15,7 @@ const labels: Record<AppPermission, string> = {
 
 export function webIssue(app: AppSummary) {
   if (app.webStatus === 'incompatible') return '此版本没有兼容的桌面页面。'
-  if (app.webStatus === 'unverified') return '此版本未通过桌面端核验，请联系管理员核对应用包。'
+  if (app.webStatus === 'unverified') return '此服务器未获准分发桌面应用。'
 }
 
 export function AppMark({ app }: { app: AppSummary }) {
@@ -132,9 +132,9 @@ export function useCatalog(session: Session) {
           '',
           action === 'add'
             ? `已添加「${app.name}」`
-            : action === 'allow-records'
-              ? '已允许读取记录，请重新打开应用。'
-              : '已撤回授权',
+            : action === 'revoke'
+              ? '已撤回授权'
+              : '已更新授权，请重新打开应用。',
         )
       },
     )
@@ -174,6 +174,55 @@ function Permissions({ grant }: { grant: AppGrant }) {
       )}
     </div>
   )
+}
+
+const grantLabels: Record<Exclude<AppPermission, 'data.egress'>, string> = {
+  'records.read': '允许读取记录',
+  'raw_data.read_metadata': '允许查看文件信息',
+  'raw_data.read_content': '允许读取原文件',
+  'model.invoke': '允许调用模型',
+  'background.run': '允许后台运行',
+}
+
+function GrantChoices({
+  app,
+  disabled,
+  change,
+}: {
+  app: AppSummary
+  disabled: boolean
+  change: ReturnType<typeof useCatalog>['change']
+}) {
+  return app.webManifest?.requested_permissions.map((allow) => {
+    if (allow === 'data.egress')
+      return app.egress_scopes
+        .filter((scope) => !app.granted_scopes.some((s) => s.id === scope.id))
+        .map((scope) => (
+          <div className="app-scope" key={scope.id}>
+            <small>
+              {scope.target} · {scope.purpose} · {scope.categories.join('、')}
+            </small>
+            <button
+              className="link"
+              disabled={disabled}
+              onClick={() => void change(app, { allow, scopeId: scope.id })}
+            >
+              允许向此目标外发
+            </button>
+          </div>
+        ))
+    if (app.granted_permissions.includes(allow)) return null
+    return (
+      <button
+        key={allow}
+        className="link"
+        disabled={disabled}
+        onClick={() => void change(app, { allow })}
+      >
+        {grantLabels[allow]}
+      </button>
+    )
+  })
 }
 
 export function AppCatalog({
@@ -282,15 +331,7 @@ export function AppCatalog({
                   </small>
                   {enabled && (
                     <div className="actions">
-                      {app.canGrantRecords && (
-                        <button
-                          className="link"
-                          disabled={disabled}
-                          onClick={() => void change(app, 'allow-records')}
-                        >
-                          允许读取记录
-                        </button>
-                      )}
+                      <GrantChoices app={app} disabled={disabled} change={change} />
                       {!!app.granted_permissions.length && (
                         <button
                           className="link"
