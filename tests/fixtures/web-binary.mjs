@@ -12,12 +12,13 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'eupho-app', privileges: { standard: true, secure: true } },
 ])
 const { Response, ReadableStream } = globalThis
-// probe.js reads --eupho-color-background into window.firstTheme before ready().
+// probe.js captures background, text, root colorScheme and light media before ready().
+// Its paint(blob) appends and decodes an image, then releases the URL in finally.
 const zip = Buffer.from(
-  'UEsDBBQAAAAAAAAAIQAYobx7ZAAAAGQAAAAKAAAAaW5kZXguaHRtbDwhZG9jdHlwZSBodG1sPjxtZXRhIGNoYXJzZXQ9InV0Zi04Ij48dGl0bGU+VDA3IGF0dGFjaG1lbnQ8L3RpdGxlPjxzY3JpcHQgc3JjPSIuL3Byb2JlLmpzIj48L3NjcmlwdD5QSwMEFAAAAAAAAAAhAAMV1fyKAAAAigAAAAgAAABwcm9iZS5qc3dpbmRvdy5maXJzdFRoZW1lID0gZ2V0Q29tcHV0ZWRTdHlsZShkb2N1bWVudC5kb2N1bWVudEVsZW1lbnQpLmdldFByb3BlcnR5VmFsdWUoJy0tZXVwaG8tY29sb3ItYmFja2dyb3VuZCcpLnRyaW0oKTsKd2luZG93LmV1cGhvLnJlYWR5KCk7ClBLAQIUAxQAAAAAAAAAIQAYobx7ZAAAAGQAAAAKAAAAAAAAAAAAAACkgQAAAABpbmRleC5odG1sUEsBAhQDFAAAAAAAAAAhAAMV1fyKAAAAigAAAAgAAAAAAAAAAAAAAKSBjAAAAHByb2JlLmpzUEsFBgAAAAACAAIAbgAAADwBAAAAAA==',
+  'UEsDBBQAAAAIAAAAIQAYobx7WAAAAGQAAAAKAAAAaW5kZXguaHRtbCXLMQ6AIBAF0asgvWKnxcIpvACua8CAEvgW3l4T23kZ6raL8RRRATk5ygKvOPjaBFbf2PtZO0JEEreMk/KA55DlBJm/UuMaC1SrbPVgSr1WGY72XeYX9wJQSwMEFAAAAAgAAAAhAFFWXmU2AQAANwIAAAgAAABwcm9iZS5qc42QTU7DMBCF9z2Fd3WkxgdAKhvEAgkEosDesaepqWNH4wkhQr07Y6cpsGMVZ9573/yYGBIJk5LYihboJnb9QGB3NHmQNpqhg0Bqedx6yJ9qNbpg46j2DhO9HLjI8a+VEI02xxbjEOxVhipGPmHsAWl6034Aua5rGPpDrE30Eesf/7pShK6T1YYxBJ/0P0B2/okmk8eZw8WyK4UsedceGNtpMocHsE7LtewR9oDpTFvCxVkxt3ghbVanZeVeu0C8rU5TMKLxsRHb67K7Kad0nW7zNQKM4i6/ZXXRBvSsvD7fK4OgCR6bdzDE/zJzsu9y8SbaSem+h2BlQWaVcCqdxNxFJTTMY2qp6VG7c39lwUQ7txYCgQYMs8KFk9i7oL1fWHkehI94/DUPM3P29LN3OTr7tJ0Y+w1QSwECFAMUAAAACAAAACEAGKG8e1gAAABkAAAACgAAAAAAAAAAAAAApIEAAAAAaW5kZXguaHRtbFBLAQIUAxQAAAAIAAAAIQBRVl5lNgEAADcCAAAIAAAAAAAAAAAAAACkgYAAAABwcm9iZS5qc1BLBQYAAAAAAgACAG4AAADcAQAAAAA=',
   'base64',
 )
-const digest = 'daa54d227bc803bcbe94e803fe490edbe3472a6cfd2ca222ed3eaca861bcae45'
+const digest = 'fde16f198b0fda9b044f5aef0530b5ea3b7afa3d50a836ac448daa3abc905bde'
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQTPEGAAFiAMkwh4g2AAAAAElFTkSuQmCC',
   'base64',
@@ -31,11 +32,11 @@ const item = {
   icon: false,
   policy_revision: '1'.repeat(64),
   app_revision: 'a'.repeat(64),
-  requested_permissions: [],
-  granted_permissions: [],
+  requested_permissions: ['records.read'],
+  granted_permissions: ['records.read'],
   egress_scopes: [],
   granted_scopes: [],
-  exports: { thumbnail: { permissions: [], scope_ids: [] }, write: {}, view: {} },
+  exports: { thumbnail: { permissions: ['records.read'], scope_ids: [] }, write: {}, view: {} },
   frontend: { default: { runtime: '1.0', size: zip.length, sha256: digest } },
 }
 const servers = [
@@ -175,6 +176,7 @@ async function request({ origin, instanceId }, identity, url, init) {
       { headers },
     )
   if (mode === 'changed') item.policy_revision = '2'.repeat(64)
+  if (mode === 'revoked') item.granted_permissions = []
   if (mode === 'bad') headers['eupho-content-sha256'] = '0'.repeat(64)
   return new Response(data, { headers })
 }

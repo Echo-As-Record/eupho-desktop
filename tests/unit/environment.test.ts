@@ -37,6 +37,17 @@ it('显式用户目录独立于品牌，也不会向默认用户目录回退', (
     }),
   ).toBe(custom)
 })
+const oldOrigin = 'https://vps-hw.hangjuan.cn:20002'
+const oldInstance = '01a2876b-0107-700f-a334-300d288c7b2c'
+it('默认使用 20003，20002 仍是独立的测试环境，地址和身份不能交叉使用', () => {
+  expect(profileFor(build).defaultTarget).toEqual({
+    origin: 'https://vps-hw.hangjuan.cn:20003',
+    instanceId: '01a2bb3b-4fa4-735d-83b4-02adec96074a',
+  })
+  expect(environmentFor(oldOrigin, oldInstance)).toBe('staging')
+  expect(environmentFor(oldOrigin, TEST_INSTANCE)).toBe('unverified')
+  expect(environmentFor(TEST_ORIGIN, oldInstance)).toBe('unverified')
+})
 it('内测、正式构建目录独立，只认配置的来源与实例组合，不从 normal 推断用途', () => {
   expect(profileFor(build).directory).toBe('desktop-dev0-1')
   expect(profileFor(release).directory).not.toBe(profileFor(build).directory)
@@ -49,6 +60,8 @@ it('内测、正式构建目录独立，只认配置的来源与实例组合，�
 it.each([
   { origin: TEST_ORIGIN, instanceId },
   { origin, instanceId: TEST_INSTANCE },
+  { origin: oldOrigin, instanceId },
+  { origin, instanceId: oldInstance },
   { origin, instanceId: '' },
   { origin: 'http://ear.invalid', instanceId },
 ])('正式配置拒绝缺失或联调绑定 #%#', (production) => {

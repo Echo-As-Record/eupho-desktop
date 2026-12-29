@@ -9,7 +9,7 @@ const blank = Buffer.from(
   'base64',
 )
 const { Response } = globalThis
-const digest = '05a554a26b066abdb8e5cb6be0b3899bd57596b65b428d1c8f91804657766c23'
+const digest = 'e7a53d78e33235a4c8807f04e36e8ce150126bdbf7938b17cd363e193a4b8550'
 
 export function webFixture() {
   const common = {
@@ -44,7 +44,7 @@ export function webFixture() {
     app_revision: 'b'.repeat(64),
     requested_permissions: ['records.read'],
     exports: { browse: { permissions: ['records.read'] } },
-    frontend: { default: { runtime: '1.0', size: 21989, sha256: digest } },
+    frontend: { default: { runtime: '1.0', size: 22568, sha256: digest } },
   }
   const modules = [template, records]
   const probe = (globalThis.webProbe = {
@@ -154,6 +154,24 @@ export function webFixture() {
               started_at: `2026-12-2${next ? '6' : '7'}T10:00:00Z`,
               ended_at: null,
             },
+            ...(next
+              ? []
+              : [
+                  {
+                    id: '3',
+                    type: 'ambient',
+                    content: '合成环境声音'.repeat(60),
+                    started_at: '2026-12-27T09:59:00Z',
+                    ended_at: null,
+                  },
+                  {
+                    id: '4',
+                    type: 'location',
+                    content: '合成地点',
+                    started_at: '2026-12-27T09:58:00Z',
+                    ended_at: null,
+                  },
+                ]),
           ],
           next_cursor: next ? null : 'page2',
         })

@@ -26,7 +26,7 @@ test('授权后新文件自动入队、暂停恢复、查询详情与校验另�
     await button('资料库').click()
     await button('导入音频').click()
     await expect(page.locator('.capture-target')).toContainText('恢复后自动上传')
-    await expect(page.locator('.capture-policy')).toContainText('https://vps-hw.hangjuan.cn:20002')
+    await expect(page.locator('.capture-policy')).toContainText('https://vps-hw.hangjuan.cn:20003')
     await page.getByLabel('录音开始时间').fill('2026-12-17T14:00')
     await page.getByLabel('来源', { exact: true }).selectOption('voice_recorder')
     await button('确认导入').click()

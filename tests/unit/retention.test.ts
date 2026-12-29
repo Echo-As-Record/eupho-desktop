@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { TEST_INSTANCE, type Item, type RemoteItem } from '../../src/contracts/desktop'
+import { testTargets, type Item, type RemoteItem } from '../../src/contracts/desktop'
 import { runRetention } from '../../src/modules/transfer'
 
 const now = Date.UTC(2026, 11, 18)
@@ -54,8 +54,15 @@ it.each([7, 30, 90] as const)('期限 %i 天，删除前重查条件和字节证
   expect(port.remove).toHaveBeenCalledOnce()
 })
 
+it.each(testTargets)('即使误标为可信也不扫描或清理 $origin 的原件', async ({ instanceId }) => {
+  const { port } = setup()
+  port.account.instanceId = instanceId
+  expect(await runRetention(port, now)).toBe(0)
+  expect(port.due).not.toHaveBeenCalled()
+  expect(port.remove).not.toHaveBeenCalled()
+})
+
 it.each([
-  'test',
   'untrusted',
   'offline',
   'pending',
@@ -66,7 +73,6 @@ it.each([
   'busy',
 ])('不满足清理条件 %s 时保留本地副本', async (reason) => {
   const { item, remote, receipt, port } = setup()
-  if (reason === 'test') port.account.instanceId = TEST_INSTANCE
   if (reason === 'untrusted') port.trusted = false
   if (reason === 'offline') port.eligible.mockReturnValue(false)
   if (reason === 'pending') item.pendingUpload = true

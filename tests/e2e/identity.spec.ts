@@ -6,7 +6,8 @@ import {
   type Page,
 } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { TEST_ORIGIN } from '../../src/contracts/desktop'
+import { DatabaseSync } from 'node:sqlite'
+import { TEST_INSTANCE, TEST_ORIGIN, testTargets } from '../../src/contracts/desktop'
 
 async function launch(
   mode: string,
@@ -95,6 +96,98 @@ test('更换服务必须先核验并确认，已登录不能直接更换，重�
   })
   await launch('offline', async (page) => {
     await expect(page.getByLabel('用户名')).toBeVisible()
+  })
+})
+
+test('默认改到 20003 后不恢复 20002 登录、不转投待传原件；手动切回仍可见原任务', async () => {
+  const old = testTargets[1]
+  async function selectOld(page: Page) {
+    await page.getByRole('button', { name: '更换服务器' }).click()
+    await page.getByLabel('服务器地址').fill(old.origin)
+    await page.getByRole('button', { name: '检查服务器' }).click()
+    await expect(page.getByText(old.instanceId)).toBeVisible()
+    await page.getByRole('button', { name: '确认切换' }).click()
+    await expect(page.getByText('服务器已切换，请登录。')).toBeVisible()
+    await login(page)
+    await checkRemembered(page, old.origin)
+  }
+  await launch('transfer', async (page) => {
+    await selectOld(page)
+    expect(
+      await page.evaluate(() =>
+        window.ear.setPolicy({
+          paused: true,
+          auto: { 'file-import': true, microphone: false },
+          retention: null,
+        }),
+      ),
+    ).toMatchObject({ ok: true, value: { cleanupAllowed: false } })
+    await page.getByRole('button', { name: '导入音频' }).click()
+    await page.getByLabel('录音开始时间').fill('2026-12-17T14:00')
+    await page.getByRole('button', { name: '确认导入' }).click()
+    await expect(page.getByRole('status')).toHaveText('已导入，等待上传')
+  })
+  // Reproduce a previous build's implicit default in this isolated profile only.
+  // It has a binding and a remembered login, but no manual server selection.
+  const db = new DatabaseSync(
+    test.info().outputPath('identity-profile', 'desktop-dev0-1', 'desktop.sqlite'),
+  )
+  try {
+    expect(
+      db
+        .prepare("DELETE FROM settings WHERE scope='global' AND name='active-origin' AND value=?")
+        .run(old.origin).changes,
+    ).toBe(1)
+  } finally {
+    db.close()
+  }
+  await launch('transfer', async (page) => {
+    await expect(page.getByRole('button', { name: '登录', exact: true })).toBeEnabled()
+    await expect(page.getByText(/20003 与 20002 的账号和资料不互通/)).toBeVisible()
+    expect(await page.evaluate(() => window.ear.state())).toMatchObject({
+      ok: true,
+      value: {
+        origin: TEST_ORIGIN,
+        user: null,
+        remembered: false,
+        info: { instance_id: TEST_INSTANCE },
+      },
+    })
+    await login(page)
+    await checkRemembered(page, TEST_ORIGIN)
+    expect(await page.evaluate(() => window.ear.transfers())).toMatchObject({
+      ok: true,
+      value: { jobs: [], cleanupAllowed: false, policy: { auto: { 'file-import': false } } },
+    })
+    expect(await page.evaluate(() => window.ear.state())).toMatchObject({
+      ok: true,
+      value: { items: [] },
+    })
+    await page.getByRole('button', { name: '账号菜单' }).click()
+    await page.getByRole('button', { name: '退出登录' }).click()
+    await selectOld(page)
+    expect(await page.evaluate(() => window.ear.transfers())).toMatchObject({
+      ok: true,
+      value: {
+        jobs: [{ attempts: 0, auto: 'file-import' }],
+        policy: { auto: { 'file-import': true } },
+      },
+    })
+    await expect(page.getByRole('article')).toContainText('ear-synthetic.m4a')
+  })
+  await launch('transfer', async (page) => checkRemembered(page, old.origin))
+})
+
+test('尚未使用过 20002 时也拒绝其地址下的新实例身份', async () => {
+  await launch('replaced', async (page) => {
+    await expect(page.getByRole('button', { name: '登录', exact: true })).toBeEnabled()
+    expect(
+      await page.evaluate((origin) => window.ear.discover(origin), testTargets[1].origin),
+    ).toMatchObject({ ok: false, code: 'instance-mismatch' })
+    expect(await page.evaluate(() => window.ear.state())).toMatchObject({
+      ok: true,
+      value: { origin: TEST_ORIGIN, user: null },
+    })
   })
 })
 

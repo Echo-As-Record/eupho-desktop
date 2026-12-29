@@ -315,8 +315,12 @@ test('T09 主题变量先于事件更新，缩放与中文输入不重载页面'
       document.body.append(field)
       eupho.addEventListener('themechange', () => {
         const style = getComputedStyle(document.documentElement)
-        field.dataset.theme =
-          style.colorScheme + ':' + style.getPropertyValue('--eupho-color-background').trim()
+        field.dataset.theme = [
+          style.colorScheme,
+          matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+          style.getPropertyValue('--eupho-color-background').trim(),
+          style.getPropertyValue('--eupho-color-text').trim(),
+        ].join(':')
       })
     })
     const input = web.getByRole('textbox')
@@ -341,7 +345,7 @@ test('T09 主题变量先于事件更新，缩放与中文输入不重载页面'
         .toBe(source === 'dark')
       await expect(input).toHaveAttribute(
         'data-theme',
-        source === 'dark' ? 'dark:#1b1c20' : 'light:#fff',
+        source === 'dark' ? 'dark:dark:#1b1c20:#f0f1f3' : 'light:light:#fff:#23262c',
       )
       await expect(input).toHaveValue('中文输入测试')
     }
@@ -464,7 +468,57 @@ test('T09 关闭回执丢失时合并重复请求，允许等待或强制关闭�
   })
 })
 
-const recordsZip = '.cache/05a554a26b066abdb8e5cb6be0b3899bd57596b65b428d1c8f91804657766c23.zip'
+const recordsZip = '.cache/e7a53d78e33235a4c8807f04e36e8ce150126bdbf7938b17cd363e193a4b8550.zip'
+
+async function checkReaderTheme(page: Page, app: ElectronApplication, web: Page) {
+  // Resize only the isolated view: the workspace minimum width is 800 DIP.
+  await app.evaluate(({ BrowserWindow, WebContentsView }) => {
+    const view = BrowserWindow.getAllWindows()[0]!.contentView.children.find(
+      (v) => v instanceof WebContentsView,
+    )!
+    view.setBounds({ ...view.getBounds(), width: 320 })
+  })
+  await expect.poll(() => web.evaluate(() => innerWidth)).toBe(320)
+  await web.emulateMedia({ colorScheme: null })
+  await web.evaluate(() =>
+    document.documentElement.style.setProperty('--eupho-font-size-body', '26px'),
+  )
+  await expect(web.locator('article.note p')).toHaveCSS('font-size', '26px')
+  await expect(web.locator('article.note time')).toHaveCSS('font-size', '21.125px')
+  await expect(web.locator('#feed h2 small').first()).toHaveCSS('font-size', '21.125px')
+  await button(web, '展开全文').click()
+  const labels = web.locator('#feed article strong')
+  await expect(labels).toHaveText(['随记', '环境声音', '位置'])
+  for (const source of ['dark', 'light'] as const) {
+    expect(await page.evaluate((value) => window.ear.setTheme(value), source)).toMatchObject({
+      ok: true,
+    })
+    await expect(web.locator('html')).toHaveCSS('color-scheme', source)
+    await expect(button(web, '收起')).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      await web.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBe(true)
+    const ratios = await labels.evaluateAll((nodes) => {
+      // WCAG relative luminance; the pinned reader paints labels on the opaque root.
+      function luminance(rgb: string) {
+        const [r, g, b] = rgb.match(/\d+/g)!.map((v) => {
+          const c = Number(v) / 255
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+      }
+      const bg = luminance(getComputedStyle(document.documentElement).backgroundColor)
+      return nodes.map((node) => {
+        const fg = luminance(getComputedStyle(node).color)
+        return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)
+      })
+    })
+    expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5)
+  }
+  expect(await calls(app)).toHaveLength(1)
+}
 test('T05 Records 取消撤权保留页面；目录故障期间个人授权缩减仍关闭页面', async () => {
   test.skip(!existsSync(recordsZip), '需要本地固定 Records ZIP，不在 CI 下载应用')
   await launch(async (page, app) => {
@@ -495,7 +549,7 @@ test('T05 Records 取消撤权保留页面；目录故障期间个人授权缩�
   })
 })
 
-test('Records #1 固定归档：拒绝、主动授权、翻页、按日读取及撤权清屏', async () => {
+test('Records #2 固定归档：授权、窄屏大字与主题、翻页、按日读取及撤权清屏', async () => {
   test.skip(!existsSync(recordsZip), '需要本地固定 Records ZIP，不在 CI 下载应用')
   await launch(async (page, app) => {
     const title = 'Eupho 记录'
@@ -519,6 +573,7 @@ test('Records #1 固定归档：拒绝、主动授权、翻页、按日读取及
     await expect.poll(() => denied.isClosed()).toBe(true)
     const web = await open(page, app, title)
     await expect(web.getByText('第一条合成记录')).toBeVisible()
+    await checkReaderTheme(page, app, web)
     await web.getByRole('button', { name: '加载更早的记录' }).click()
     await expect(web.getByText('更早的合成记录')).toBeVisible()
     await web.getByRole('button', { name: '今天', exact: true }).click()

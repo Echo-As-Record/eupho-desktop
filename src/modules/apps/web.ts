@@ -1,6 +1,6 @@
 import type { AppListing, WebApp } from '../../contracts/apps'
 
-// First intake: only the pinned Template #14 and Records #1 bundles. Matching a
+// First intake: only the pinned Template #14 and Records #2 bundles. Matching a
 // server-provided hash alone does not authorize downloading executable code.
 export function trustedFrontend(app: AppListing): app is WebApp {
   if (!('frontend' in app) || !app.frontend || !app.entry) return false
@@ -16,8 +16,8 @@ export function trustedFrontend(app: AppListing): app is WebApp {
   const browse = app.needs.browse
   return (
     app.id === 'eupho.records.main' &&
-    size === 21989 &&
-    sha256 === '05a554a26b066abdb8e5cb6be0b3899bd57596b65b428d1c8f91804657766c23' &&
+    size === 22568 &&
+    sha256 === 'e7a53d78e33235a4c8807f04e36e8ce150126bdbf7938b17cd363e193a4b8550' &&
     app.methods.length === 1 &&
     app.methods[0] === 'browse' &&
     app.requested_permissions.length === 1 &&

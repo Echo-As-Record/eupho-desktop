@@ -6,7 +6,7 @@ import { Buffer } from 'node:buffer'
 import { URL } from 'node:url'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { TEST_INSTANCE, TEST_ORIGIN } from '../../dist/contracts/desktop.js'
+import { TEST_ORIGIN, testTargets } from '../../dist/contracts/desktop.js'
 import { createAppsFixture } from './apps.mjs'
 import { webFixture } from './web.mjs'
 const { Response } = globalThis
@@ -26,6 +26,7 @@ let stored
 let remote
 let bytes
 const transferTest = process.env.EAR_FAKE_STATE === 'transfer'
+const previous = testTargets[1]
 const legacyAlt = process.env.EAR_FAKE_STATE === 'legacy-alt'
 const web = process.env.EAR_FAKE_STATE === 'web'
 const apps = web ? webFixture() : process.env.EAR_FAKE_STATE === 'apps' ? createAppsFixture() : null
@@ -62,16 +63,18 @@ globalThis.fetch = async (url, init) => {
   if (process.env.EAR_FAKE_STATE === 'offline')
     throw new TypeError('offline', { cause: { code: 'ENETUNREACH' } })
   const origin = new URL(url).origin
-  if (![TEST_ORIGIN, alt].includes(origin)) throw new Error('Unexpected origin')
+  if (![TEST_ORIGIN, previous.origin, alt].includes(origin)) throw new Error('Unexpected origin')
   const legacy = legacyAlt && origin === alt
-  const versions =
-    web || process.env.EAR_FAKE_STATE === 'retired-catalog'
-      ? ['dev0-3']
-      : legacy
-        ? ['dev0-1']
-        : apps || transferTest
-          ? ['dev0-2', 'dev0-1']
-          : ['dev0-2']
+  const current =
+    origin === TEST_ORIGIN &&
+    (web || process.env.EAR_FAKE_STATE === 'retired-catalog' || transferTest)
+  const versions = current
+    ? ['dev0-3', 'dev0-2', 'dev0-1']
+    : legacy
+      ? ['dev0-1']
+      : apps || origin === previous.origin
+        ? ['dev0-2', 'dev0-1']
+        : ['dev0-2']
   const prefix = origin + '/api/' + versions[0]
   if (apps && verified && url === origin + '/info' && rechecks++ < 2)
     await new Promise((resolve) => globalThis.setTimeout(resolve, 180))
@@ -80,7 +83,10 @@ globalThis.fetch = async (url, init) => {
       mode: 'normal',
       api_versions: versions,
       server_version: 'test',
-      instance_id: origin === alt ? altId : TEST_INSTANCE,
+      instance_id:
+        origin === previous.origin && process.env.EAR_FAKE_STATE === 'replaced'
+          ? altId
+          : (testTargets.find((target) => target.origin === origin)?.instanceId ?? altId),
     })
   if (!url.startsWith(prefix + '/')) throw new Error('Unexpected protocol')
   if (url === prefix + '/auth/register' && init.method === 'POST') {

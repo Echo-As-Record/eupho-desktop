@@ -37,8 +37,8 @@ it('执行资格同时绑定已核对的归档、应用身份、导出与权限'
   const frontend = {
     default: {
       runtime: '1.0',
-      size: 21989,
-      sha256: '05a554a26b066abdb8e5cb6be0b3899bd57596b65b428d1c8f91804657766c23',
+      size: 22568,
+      sha256: 'e7a53d78e33235a4c8807f04e36e8ce150126bdbf7938b17cd363e193a4b8550',
     },
   }
   const fixed = { ...records, frontend }
@@ -52,6 +52,14 @@ it('执行资格同时绑定已核对的归档、应用身份、导出与权限'
     { ...fixed, frontend: { default: { ...frontend.default, size: 300 } } },
   ]) {
     expect(trustedFrontend(parse(item))).toBe(false)
+  }
+})
+
+it('Records #2 拒绝旧归档和长度正确但摘要错误的归档', () => {
+  const previous = '05a554a26b066abdb8e5cb6be0b3899bd57596b65b428d1c8f91804657766c23'
+  for (const size of [21989, 22568]) {
+    const frontend = { default: { runtime: '1.0', size, sha256: previous } }
+    expect(trustedFrontend(parse({ ...records, frontend }))).toBe(false)
   }
 })
 

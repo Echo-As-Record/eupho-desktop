@@ -10,8 +10,19 @@ import type {
   AppResult,
   AppSnapshot,
 } from './apps'
-export const TEST_ORIGIN = 'https://vps-hw.hangjuan.cn:20002'
-export const TEST_INSTANCE = '01a2876b-0107-700f-a334-300d288c7b2c'
+export const TEST_ORIGIN = 'https://vps-hw.hangjuan.cn:20003'
+export const TEST_INSTANCE = '01a2bb3b-4fa4-735d-83b4-02adec96074a'
+// Changing the default must not make an older test instance eligible for cleanup.
+export const testTargets = [
+  { origin: TEST_ORIGIN, instanceId: TEST_INSTANCE },
+  {
+    origin: 'https://vps-hw.hangjuan.cn:20002',
+    instanceId: '01a2876b-0107-700f-a334-300d288c7b2c',
+  },
+] as const
+export function isTestInstance(instanceId: string) {
+  return testTargets.some((target) => target.instanceId === instanceId)
+}
 // In preference order; the server's list order and software version are not authoritative.
 export const apiProtocols = ['dev0-3', 'dev0-2', 'dev0-1'] as const
 export type ApiProtocol = (typeof apiProtocols)[number]
