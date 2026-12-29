@@ -48,10 +48,10 @@ T06、T10、T11：构建后运行 `npm run test:e2e -- tests/e2e/web-runtime.spe
 
 ### 活动时间线 0.2.0 的窗口回归
 
-使用已审阅的 eupho-activities 源码及其 Python 3.14.8 锁定环境，在应用根执行以下命令。只向 Desktop 测试缓存写入固定 ZIP，不随客户端发布。
+使用 [Activities #3](https://github.com/eupho-project/eupho-activities/pull/3) 的固定提交 [`c2a9b85750811487ae4cc1cdc77bcb4e07eac13a`](https://github.com/eupho-project/eupho-activities/tree/c2a9b85750811487ae4cc1cdc77bcb4e07eac13a) 和该提交锁定的 Python 3.14.8 环境。将 `DESKTOP` 设为 Desktop 仓库的绝对路径，在包含 `main.py` 的活动应用根目录执行以下命令。只向 Desktop 测试缓存写入固定 ZIP，不随客户端发布。
 
 ```bash
-python -B - "$DESKTOP" <<'PY'
+python -B - "${DESKTOP:?}" <<'PY'
 import hashlib, sys
 from pathlib import Path
 from main import archive
@@ -64,7 +64,9 @@ cache.mkdir(exist_ok=True)
 PY
 ```
 
-在 Desktop 根构建后运行 `npm run test:e2e -- tests/e2e/web.spec.ts -g 活动时间线`。缺 ZIP 时跳过，不能计为通过。另运行 `npm run test:e2e -- tests/e2e/apps.spec.ts -g 模块设置`。用模拟 HTTP、独立窗口与合成记录检查按时段加载、展开依据、撤权关闭及未授权时设置偏好。固定归档只用于回归测试。
+在 Desktop 根构建后运行 `npm run test:e2e -- tests/e2e/web.spec.ts -g 活动时间线`。用模拟 HTTP、独立窗口与合成记录检查按时段加载、展开依据和撤权关闭。缺 ZIP 时跳过，不能计为通过。
+
+另运行 `npm run test:e2e -- tests/e2e/apps.spec.ts -g 模块设置`，无需 ZIP。在模拟 `dev0-3` 实例上，账号 A 通过「模块设置」保存未添加应用的偏好并重开，账号 B 看到默认值，切回 A 仍能读回修改。全程只写入一次个人设置，不写授权、不调用应用业务。
 
 ## 独立实验
 

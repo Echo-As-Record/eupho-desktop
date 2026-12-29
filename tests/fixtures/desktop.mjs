@@ -30,11 +30,18 @@ const transferTest = process.env.EAR_FAKE_STATE === 'transfer'
 const previous = testTargets[1]
 const legacyAlt = process.env.EAR_FAKE_STATE === 'legacy-alt'
 const generic = process.env.EAR_FAKE_STATE === 'web-generic'
-const web = process.env.EAR_FAKE_STATE === 'web' || generic
+const webSettings = process.env.EAR_FAKE_STATE === 'web-settings'
+const web = process.env.EAR_FAKE_STATE === 'web' || generic || webSettings
+const sessions = [{ user, token }]
+if (webSettings)
+  sessions.push({
+    user: { ...user, id: 2, username: 'other_user', display_name: 'Other' },
+    token: 'synthetic-other-session',
+  })
 const apps = generic
   ? genericFixture()
   : web
-    ? webFixture()
+    ? webFixture(webSettings)
     : process.env.EAR_FAKE_STATE === 'apps'
       ? createAppsFixture()
       : null
@@ -109,15 +116,20 @@ globalThis.fetch = async (url, init) => {
   }
   if (url === prefix + '/auth/login') {
     const credentials = JSON.parse(init.body)
-    if (credentials.username !== user.username || credentials.password !== 'synthetic-only')
+    const session = sessions.find((s) => s.user.username === credentials.username)
+    if (!session || credentials.password !== 'synthetic-only')
       return Response.json(
         { status: 401, type: 'https://example.com/problems/invalid-credentials' },
         { status: 401, headers: { 'content-type': 'application/problem+json' } },
       )
-    return Response.json({ user, access_token: token, expires_at: '2099-01-01T00:00:00.000000Z' })
+    return Response.json({
+      user: session.user,
+      access_token: session.token,
+      expires_at: '2099-01-01T00:00:00.000000Z',
+    })
   }
-  if (init.headers.get('authorization') !== `Bearer ${token}`)
-    return new Response(null, { status: 401 })
+  const session = sessions.find((s) => init.headers.get('authorization') === `Bearer ${s.token}`)
+  if (!session) return new Response(null, { status: 401 })
   if (url === prefix + '/users/me') {
     verified = true
     if (maintenance) {
@@ -129,13 +141,13 @@ globalThis.fetch = async (url, init) => {
         { status: 401, type: 'https://example.com/problems/unauthorized' },
         { status: 401, headers: { 'content-type': 'application/problem+json' } },
       )
-    return Response.json(user)
+    return Response.json(session.user)
   }
   if (url === prefix + '/auth/logout') return new Response(null, { status: 204 })
   if (legacy && !url.startsWith(prefix + '/raw-data'))
     throw new Error('Legacy target only supports basic resources')
   if (apps && !url.startsWith(prefix + '/raw-data?'))
-    return apps.respond(url.slice(prefix.length), init)
+    return apps.respond(url.slice(prefix.length), init, session.user.id)
   if (
     process.env.EAR_FAKE_STATE === 'retired-catalog' &&
     init.method === 'GET' &&
@@ -194,7 +206,7 @@ globalThis.fetch = async (url, init) => {
       ...meta,
       started_at: meta.started_at.replace('Z', '000Z'),
       ended_at: meta.ended_at.replace('Z', '000Z'),
-      user_id: user.id,
+      user_id: session.user.id,
       uploaded_at: stored.uploaded_at,
     }
     return Response.json(stored, { status })

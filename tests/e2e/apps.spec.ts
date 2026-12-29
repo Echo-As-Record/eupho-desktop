@@ -54,21 +54,28 @@ async function arrange(
   )
 }
 
-async function launch(run: (page: Page, app: ElectronApplication) => Promise<void>) {
+async function login(page: Page, username: string) {
+  await page.getByLabel('用户名').fill(username)
+  await page.getByLabel('密码', { exact: true }).fill('synthetic-only')
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await expect(page.getByRole('button', { name: '添加应用', exact: true })).toBeVisible()
+}
+
+async function launch(
+  run: (page: Page, app: ElectronApplication) => Promise<void>,
+  state: 'apps' | 'web-settings' = 'apps',
+) {
   const app = await electron.launch({
     args: [
       ...(process.platform === 'win32' ? ['--force-device-scale-factor=1'] : []),
       '--user-data-dir=' + test.info().outputPath('apps-profile'),
       'tests/fixtures/desktop.mjs',
     ],
-    env: { ...process.env, EAR_FAKE_STATE: 'apps' },
+    env: { ...process.env, EAR_FAKE_STATE: state },
   })
   try {
     const page = await app.firstWindow()
-    await page.getByLabel('用户名').fill('test_user')
-    await page.getByLabel('密码', { exact: true }).fill('synthetic-only')
-    await page.getByRole('button', { name: '登录', exact: true }).click()
-    await expect(page.getByRole('button', { name: '添加应用', exact: true })).toBeVisible()
+    await login(page, 'test_user')
     await run(page, app)
   } finally {
     await app.close()
@@ -869,4 +876,57 @@ test('模块设置同时列出处理器与可配置应用，读取偏好不会�
       (await events(app)).filter((e) => /^(processor|access|settings:PUT|revoke):/.test(e)),
     ).toEqual([])
   })
+})
+
+test('dev0-3 模块设置：未添加的应用可保存偏好，切换账号后相互隔离', async () => {
+  await launch(async (page, app) => {
+    const { button, manage } = controls(page)
+    const { dialog, field, commit, close } = settingsPanel(page)
+    const quote = field('在依据中显示转写和随记摘录')
+    const location = field('用定位点辅助判断移动和停留')
+    const gap = field('合并同类活动的最大间隔（分钟）')
+    const open = async (changed: boolean) => {
+      await button('设置').click()
+      await button('模块设置').click()
+      await button('设置 活动时间线').click()
+      await expect(dialog).toContainText('活动时间线')
+      await expect(quote).toBeChecked({ checked: changed })
+      await expect(location).toBeChecked({ checked: !changed })
+      await expect(gap).toHaveValue(changed ? '8' : '3')
+    }
+    const leave = async () => {
+      await close()
+      await button('关闭设置').click()
+      await expect(button('活动时间线')).toHaveCount(0)
+    }
+    const switchAccount = async (name: string) => {
+      await button('账号菜单').click()
+      await button('退出登录').click()
+      await login(page, name)
+      await expect(button('账号菜单')).toContainText(name)
+    }
+
+    await open(false)
+    await quote.check()
+    await location.uncheck()
+    await gap.fill('8')
+    await commit()
+    await leave()
+    await open(true)
+    await leave()
+    await switchAccount('other_user')
+    await open(false)
+    await leave()
+    await switchAccount('test_user')
+    await open(true)
+    await leave()
+    await button('添加应用').click()
+    await expect(manage('活动时间线', '添加到侧栏')).toBeEnabled()
+
+    const path = '/users/me/module-settings/soundlog.activities.timeline'
+    const requests = await events(app)
+    expect(requests.filter((e) => !e.endsWith(` GET ${path}`))).toEqual([`1 PUT ${path}`])
+    expect(requests).toContain(`2 GET ${path}`)
+    expect(requests.at(-1)).toBe(`1 GET ${path}`)
+  }, 'web-settings')
 })

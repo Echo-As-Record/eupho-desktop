@@ -91,7 +91,7 @@ Desktop 负责导航、身份、目录、授权、运行环境和生命周期。
 
 ### 处理器授权方案
 
-[设置 → 自动处理](src/ui/ProcessorSettings.tsx)通过[授权宿主](src/modules/processors/index.ts)合并[在线目录与我的授权](https://github.com/eupho-project/eupho-server/blob/abe60cc1fad7d1c91c96e212fc49dddd3ba83edc/API-Standard.md#目录与授权)的 `processor` 项，按实例、账号、完整模块 ID 隔离。[声明校验](src/infrastructure/http/processors.ts)区分在线 `granted_inputs`（当前有效范围）、个人授权的 `granted_inputs`（已批准上限）与 `inputs`（完整请求范围）。不从目录缺项推断撤权。
+[设置 → 模块设置 → 处理器 · 自动处理](src/ui/ProcessorSettings.tsx)通过[授权宿主](src/modules/processors/index.ts)合并[在线目录与我的授权](https://github.com/eupho-project/eupho-server/blob/abe60cc1fad7d1c91c96e212fc49dddd3ba83edc/API-Standard.md#目录与授权)的 `processor` 项，按实例、账号、完整模块 ID 隔离。[声明校验](src/infrastructure/http/processors.ts)区分在线 `granted_inputs`（当前有效范围）、个人授权的 `granted_inputs`（已批准上限）与 `inputs`（完整请求范围）。不从目录缺项推断撤权。
 
 - `processors` 只读；`changeProcessor` 只接收 ID、修订和操作。首次授权或扩大范围由宿主重读在线声明，展示完整输入条件、输出、模块身份及版本，原生确认后按在线修订提交 `confirm_inputs: true`。遇到未知输入条件或确认正文超过 1800 个 UTF-16 码元或 22 行，不批准。不自动开启上传，不补处理历史文件。
 - 撤销独立重读本人授权，按该修订发出无请求体的 `DELETE`。处理器离线或声明无法解析时，只要 Core 可达且能核对本人授权身份与修订，仍可撤销。已领取任务仍可完成。客户端断网不排队写入。超时或冲突先重读，不自动重发。

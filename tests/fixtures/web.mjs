@@ -12,7 +12,53 @@ const { Response } = globalThis
 const digest = 'e7a53d78e33235a4c8807f04e36e8ce150126bdbf7938b17cd363e193a4b8550'
 const compactDigest = 'fed3142bb9914881f61681f99ca554dfa24e58cb7a384eb2f8931cee126af9ea'
 
-export function webFixture() {
+// This dev0-3 scenario deliberately serves no ZIP. Only personal settings are needed.
+function activitySettings(entry) {
+  const properties = {
+    show_quote: { type: 'boolean', title: '在依据中显示转写和随记摘录', default: false },
+    use_location: { type: 'boolean', title: '用定位点辅助判断移动和停留', default: true },
+    gap_minutes: {
+      type: 'integer',
+      title: '合并同类活动的最大间隔（分钟）',
+      default: 3,
+      minimum: 0,
+      maximum: 15,
+    },
+  }
+  const accounts = new Map()
+  const events = []
+  globalThis.appsProbe = { events }
+  return {
+    confirm() {
+      events.push('dialog')
+      return 0
+    },
+    respond(path, init, userId) {
+      if (init.method === 'GET' && path === '/modules') return Response.json({ modules: [entry] })
+      if (init.method === 'GET' && path === '/users/me/module-grants')
+        return Response.json({ grants: [] })
+      events.push(`${userId} ${init.method} ${path}`)
+      if (path !== `/users/me/module-settings/${entry.id}`) throw Error('Unexpected app request')
+      const current = accounts.get(userId) ?? {
+        id: entry.id,
+        settings_schema: { type: 'object', additionalProperties: false, properties },
+        settings: Object.fromEntries(
+          Object.entries(properties).map(([key, f]) => [key, f.default]),
+        ),
+        settings_revision: '1'.repeat(64),
+      }
+      if (init.method === 'GET') return Response.json(current)
+      if (init.method !== 'PUT') throw Error('Unexpected settings method')
+      const body = JSON.parse(init.body)
+      if (body.base_settings_revision !== current.settings_revision) throw Error('Stale settings')
+      const updated = { ...current, settings: body.settings, settings_revision: '2'.repeat(64) }
+      accounts.set(userId, updated)
+      return Response.json(updated)
+    },
+  }
+}
+
+export function webFixture(settingsOnly = false) {
   const common = {
     role: 'app',
     version: '0.1.0',
@@ -76,6 +122,10 @@ export function webFixture() {
     discard: false,
     prompts: [],
   })
+  if (settingsOnly) {
+    probe.useActivities()
+    return activitySettings({ ...records, enabled: false, has_settings: true })
+  }
   ipcMain.on('web:ready', () => probe.ready++)
   return {
     confirm(options) {
