@@ -5,6 +5,7 @@ import {
   type SettingsChange,
 } from '../../contracts/module-settings'
 import type { ErrorCode } from '../../contracts/errors'
+import { permissionRisks } from '../../contracts/apps'
 import type {
   AppCall,
   AppGrant,
@@ -21,8 +22,8 @@ import type {
   AppView,
 } from '../../contracts/apps'
 import type { Identity } from '../identity'
-import { webGrant, webManifest } from './web'
-export { coversGrant, mayInvoke, webManifest } from './web'
+import { coversGrant, sameAccess, webGrant, webManifest } from './web'
+export { coversGrant, mayInvoke, reviewMissing, sameAccess, webManifest } from './web'
 import { bindPage, checkReply, makeCall, variant, type Binding } from './binding'
 
 export class AppError extends Error {
@@ -69,7 +70,7 @@ type Active = {
 const permissions: Record<AppPermission, string> = {
   'records.read': '读取本账号的全部记录（包括未来新增类型）',
   'raw_data.read_metadata': '查看原始数据列表和采集信息',
-  'raw_data.read_content': '读取已知原始数据的文件内容',
+  'raw_data.read_content': '读取原始文件的实际内容，包括录音、图片或位置文件',
   'model.invoke': '调用模型服务',
   'data.egress': '向以下目标外发数据',
   'background.run': '在你离开后主动发起后台任务',
@@ -357,9 +358,16 @@ export class AppHost {
         granted_permissions: [],
         granted_scope_ids: [],
       }
+      let retained = app.granted_permissions.length > 0
+      if (action === 'add' && 'frontend' in app && !retained) {
+        const personal = (await this.ports.api.appGrants(token)).find((g) => g.id === id)
+        guard()
+        if (personal?.enabled) throw new AppError('应用已启用，请刷新后确认。')
+        retained = !!personal?.granted_permissions.length
+      }
       if (
         action === 'add' &&
-        app.granted_permissions.length &&
+        retained &&
         !(await this.ports.confirm(
           `重新添加 · ${app.name}`,
           `这款应用仍有保留授权。重新添加将清空已有授权，仅启用应用。已有文档不会删除。`,
@@ -368,12 +376,19 @@ export class AppHost {
       )
         throw new AppError('已取消。', 'paused')
       if (typeof action === 'object') {
-        const grant = 'frontend' in app && webGrant(app, action)
+        if (!('frontend' in app)) throw new AppError('未知应用操作。', 'invalid-input')
+        const grant = webGrant(app, action)
         if (!grant) throw new AppError('应用未声明该权限或已授权，请刷新后确认。', 'invalid-input')
-        const { scope, permission } = grant
+        const { scope, permission, definition } = grant
         const detail = [
           `${app.id} · ${app.version}`,
-          permissions[permission],
+          ...(definition
+            ? [
+                `${definition.name}（${permission}）`,
+                `${definition.category} · ${permissionRisks[definition.risk]}`,
+                definition.description,
+              ]
+            : [permissions[permission]]),
           ...(scope
             ? [
                 `目标：${scope.target}`,
@@ -383,8 +398,26 @@ export class AppHost {
             : []),
           '此授权对整个应用生效，已有授权保留。可在详情中撤回。',
         ].join('\n')
+        if (detail.length > 1800) throw new AppError('授权说明过长，无法完整确认，未修改授权。')
         if (!(await this.ports.confirm(`授权给「${app.name}」？`, detail, '确认授权')))
           throw new AppError('已取消。', 'paused')
+        guard()
+        // A personal grant may include retained rights not effective online.
+        // Never silently drop them or restore a target that is no longer declared.
+        const personal = (await this.ports.api.appGrants(token)).find((g) => g.id === id)
+        guard()
+        const latest = await this.ports.api.appInfo(token, id)
+        guard()
+        if (
+          !personal?.enabled ||
+          !coversGrant(app, personal) ||
+          !coversGrant(personal, app) ||
+          !('frontend' in latest) ||
+          !sameAccess(latest, app)
+        ) {
+          this.ports.invalidateAccess(id)
+          throw new AppError('应用声明或已有授权不一致，未修改授权。请刷新后重新确认。')
+        }
         next = grant.policy
       }
       if (action === 'revoke') {

@@ -17,6 +17,8 @@
 
 ## WebView 发行前验收
 
+2026-12-30 [动态权限适配 #31](https://github.com/eupho-project/eupho-desktop/issues/31)：已实现 Core 0.19 权限字典、旧实例回退、原生逐项确认和并发撤权后的手动核对。macOS 合成窗口验证了取消、完整保留旧授权与外发范围、撤权关页及写操作不重放；[回归步骤](CONTRIBUTING.md#主程序-webview-回归)。Windows、真实 Core 0.19、真实系统确认与部署状态待验，不作为阶段 8 完成依据。
+
 首发依据 [Server #168 的 dev0-3 / App 3.0](https://github.com/eupho-project/eupho-server/blob/c8491b8da8374ab55ebd96b7c62a3a9d4b1326c9/docs/proposals/webview.md#验收清单与待决项)，不把 T12 旧客户端兼容、旧环境部署或跨版本升级作为 Desktop 首发条件。仍须保护本机原件和待传任务，不跨实例补传或复用授权。
 
 2026-12-29 [20003 通用宿主联调](docs/webview-acceptance.md#通用宿主与-records-4)：`6d8e8b3` 实际下载的 Records 前端与 #4 一致。未授权时零业务请求，授权后空列表、显示基础记录和按日查询通过，撤权清屏、重开拒绝、移除和退出通过。未上传资料；非空列表、第二款在线应用、Windows 和安装包仍待验证。

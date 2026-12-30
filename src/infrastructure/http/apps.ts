@@ -4,6 +4,7 @@ import {
   type AppCall,
   type AppExport,
   type AppGrant,
+  type AppListing,
   type AppMissing,
   type AppModule,
   type AppNeeds,
@@ -109,7 +110,23 @@ function unique<T extends string>(v: unknown, parse: (entry: unknown) => T): T[]
   return values
 }
 
+// dev0-2 uses the frozen enum. Current IDs are opaque, not capabilities in
+// themselves: keep them even if the local client cannot grant them.
 const permissions = (v: unknown) => unique(v, (k) => choice(k, appPermissions))
+const permissionIds = (v: unknown) =>
+  unique(v, (value) => {
+    const id = text(value)
+    check(!unsafe.has(id) && !/[\s\p{Cf}]/u.test(id))
+    return id
+  })
+
+// Only the permission enum differs from the pinned dev0-2 wire types.
+type OpenPermissions<T extends { granted_permissions: string[] }> = Omit<
+  T,
+  'granted_permissions'
+> & {
+  granted_permissions: string[]
+}
 const scopeIds = (v: unknown) =>
   unique(v, (k) => {
     check(typeof k === 'string' && /^[a-zA-Z0-9_.-]{1,96}$/.test(k))
@@ -140,7 +157,7 @@ export function appNeeds(
   available: string[],
 ): AppNeeds {
   const n = object(value),
-    caps = permissions(optional(n, 'permissions')),
+    caps = permissionIds(optional(n, 'permissions')),
     ids = scopeIds(optional(n, 'scope_ids'))
   checkGrants(caps, ids, requested, available)
   return { permissions: caps, scope_ids: ids }
@@ -193,7 +210,7 @@ function scopes(value: unknown): AppScope[] {
 function appGrant(m: Record<string, unknown>): AppGrant {
   check(m.role === 'app' && typeof m.enabled === 'boolean')
   check(!Object.hasOwn(m, 'installation_id') && !Object.hasOwn(m, 'granted_scope_ids'))
-  const granted = permissions(m.granted_permissions)
+  const granted = permissionIds(m.granted_permissions)
   const approved = scopes(m.granted_scopes)
   check(!!approved.length === granted.includes('data.egress'))
   return {
@@ -203,14 +220,17 @@ function appGrant(m: Record<string, unknown>): AppGrant {
     policy_revision: revision(m.policy_revision),
     granted_permissions: granted,
     granted_scopes: approved,
-  } satisfies components['schemas']['AppGrant']
+  } satisfies OpenPermissions<components['schemas']['AppGrant']>
 }
 
 type AppDeclaration = AppSummary & { requested_permissions: AppPermission[] }
 
-export function appDeclaration(m: Record<string, unknown>): AppDeclaration {
+export function appDeclaration(
+  m: Record<string, unknown>,
+  protocol: 'dev0-2' | 'dev0-3',
+): AppDeclaration {
   const grant = appGrant(m)
-  const requested = permissions(m.requested_permissions)
+  const requested = (protocol === 'dev0-3' ? permissionIds : permissions)(m.requested_permissions)
   const egress = scopes(m.egress_scopes)
   check(
     subset(grant.granted_permissions, requested) &&
@@ -235,7 +255,7 @@ export function appDeclaration(m: Record<string, unknown>): AppDeclaration {
 }
 
 function appModule(m: Record<string, unknown>): AppModule {
-  const app = appDeclaration(m)
+  const app = appDeclaration(m, 'dev0-2')
   const ui: AppModule['ui'] = {}
   for (const [variant, spec] of Object.entries(object(m.ui))) {
     const parsed = object(spec)
@@ -277,9 +297,10 @@ export const appDirectory = (data: Record<string, unknown>) =>
 export const appGrants = (data: Record<string, unknown>) =>
   selectModules(data.grants, 'app', appGrant)
 
-export function accessBody(app: AppDeclaration, input: AppPolicy) {
+export function accessBody(app: AppListing, input: AppPolicy) {
   const p = object(input),
-    granted = permissions(p.granted_permissions),
+    granted =
+      'frontend' in app ? permissionIds(p.granted_permissions) : permissions(p.granted_permissions),
     ids = scopeIds(p.granted_scope_ids)
   check(typeof p.enabled === 'boolean' && revision(p.base_policy_revision) === app.policy_revision)
   check(app.granted_scopes.every((s) => matchesScope(s, app.egress_scopes)))
@@ -289,6 +310,14 @@ export function accessBody(app: AppDeclaration, input: AppPolicy) {
     app.requested_permissions,
     app.egress_scopes.map((s) => s.id),
   )
+  if ('frontend' in app) {
+    // A missing definition never authorizes a new capability or target. An
+    // already approved but unknown ID can still be preserved or revoked.
+    const allowed: readonly string[] = app.permissionDefinitions?.map((d) => d.id) ?? appPermissions
+    const existing = app.granted_scopes.map((s) => s.id)
+    check(granted.every((id) => app.granted_permissions.includes(id) || allowed.includes(id)))
+    check(subset(ids, existing) || allowed.includes('data.egress'))
+  }
   if (!p.enabled)
     check(
       subset(granted, app.granted_permissions) &&
@@ -302,7 +331,7 @@ export function accessBody(app: AppDeclaration, input: AppPolicy) {
     base_policy_revision: app.policy_revision,
     granted_permissions: granted,
     granted_scope_ids: ids,
-  } satisfies components['schemas']['AccessChange']
+  } satisfies OpenPermissions<components['schemas']['AccessChange']>
 }
 
 export function accessResult(value: unknown, app: AppModule, policy: AppPolicy) {

@@ -1,5 +1,5 @@
 import type { ErrorCode } from '../../contracts/errors'
-import type { AppMissing } from '../../contracts/apps'
+import type { AppMissing, WebPermissionRequest } from '../../contracts/apps'
 
 export class ApiError extends Error {
   status?: number
@@ -8,6 +8,7 @@ export class ApiError extends Error {
   // from an unrelated method may be forwarded directly to the renderer.
   problem?: string
   permission?: AppMissing
+  webPermission?: WebPermissionRequest
   // Retrying an idempotent PUT is independent of eligibility for offline login.
   retryableUpload = false
   constructor(

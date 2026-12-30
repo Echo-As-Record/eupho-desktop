@@ -12,7 +12,7 @@ import type {
 } from '../../src/contracts/apps'
 import { TEST_INSTANCE, type Info } from '../../src/contracts/desktop'
 import type { PersonalSettings } from '../../src/contracts/module-settings'
-import { AppHost, type AppPorts } from '../../src/modules/apps'
+import { AppHost, reviewMissing, type AppPorts } from '../../src/modules/apps'
 import { Identity, SessionError } from '../../src/modules/identity'
 
 const date = '2026-12-25'
@@ -187,7 +187,7 @@ async function setup(name: 'report' | 'rehearsal' | 'stats' = 'report', webSourc
 
 describe('WebView 通用授权', () => {
   async function webSetup(webSource = true) {
-    const { api, ports, host, common } = await setup('report', webSource)
+    const { api, ports, host, common, switchUser } = await setup('report', webSource)
     const target = {
       id: 'out',
       target: 'example.invalid',
@@ -205,10 +205,113 @@ describe('WebView 通用授权', () => {
       needs: { run: { permissions: ['model.invoke', 'data.egress'], scope_ids: ['out'] } },
     }
     api.apps.mockImplementation(async () => [structuredClone(item)])
+    api.appGrants.mockImplementation(async () => [
+      { ...structuredClone(item), policy_revision: grantRevision },
+    ])
     const change = (action: unknown) =>
       host.change(item.id, item.app_revision, item.policy_revision, action)
-    return { api, ports, host, item, change }
+    return { api, ports, host, item, change, switchUser }
   }
+  const deletion = {
+    id: 'records.delete',
+    category: 'records',
+    name: '删除记录',
+    description: '永久删除所选记录。',
+    risk: 'destructive',
+    requires_scopes: false,
+  } as const
+  it('只从可信目录取新权限说明并逐项合并，字典存在但缺项时不回退', async () => {
+    const { item, ports, api, change } = await webSetup()
+    item.requested_permissions.push(deletion.id, 'records.update')
+    item.permissionDefinitions = [deletion]
+    for (const action of [
+      { allow: 'background.run' },
+      { allow: 'records.update' },
+      { allow: deletion.id, risk: 'write' },
+      { allow: 'data.egress', scopeId: 'out' },
+    ])
+      await expect(change(action)).rejects.toMatchObject({ code: 'invalid-input' })
+    expect(ports.confirm).not.toHaveBeenCalled()
+    await change({ allow: deletion.id })
+    expect(ports.confirm).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining('删除记录（records.delete）\nrecords · 不可恢复\n永久删除所选记录。'),
+      '确认授权',
+    )
+    expect(api.appAccess.mock.calls[0]?.[2].granted_permissions).toEqual([
+      'model.invoke',
+      deletion.id,
+    ])
+  })
+  it.each(['definition', 'export', 'personal', 'revision', 'identity'])(
+    '确认过程中 %s 变化不写入',
+    async (kind) => {
+      const { item, ports, api, change, switchUser } = await webSetup()
+      item.requested_permissions.push(deletion.id)
+      item.permissionDefinitions = [deletion]
+      ports.confirm.mockImplementationOnce(async () => {
+        if (kind === 'definition')
+          item.permissionDefinitions = [{ ...deletion, description: '说明已变化' }]
+        if (kind === 'export') item.needs.run!.permissions.push(deletion.id)
+        if (kind === 'personal')
+          api.appGrants.mockResolvedValueOnce([
+            { ...item, granted_permissions: [...item.granted_permissions, 'old.retained'] },
+          ])
+        if (kind === 'revision') item.policy_revision = fingerprint(123)
+        if (kind === 'identity') await switchUser()
+        return true
+      })
+      await expect(change({ allow: deletion.id })).rejects.toThrow()
+      expect(api.appAccess).not.toHaveBeenCalled()
+      expect(api.appCall).not.toHaveBeenCalled()
+    },
+  )
+  it('403 仅匹配新策略和真实缺项，拒绝部分匹配、换应用、换目标及过期修订', async () => {
+    const { item, host } = await webSetup()
+    const previous = structuredClone(item)
+    previous.granted_permissions.push('data.egress')
+    previous.granted_scopes = [...previous.egress_scopes]
+    item.policy_revision = fingerprint(123)
+    const hint = {
+      method: 'run',
+      policy_revision: item.policy_revision,
+      missing_permissions: ['data.egress'],
+      missing_scope_ids: ['out'],
+    }
+    const fresh = (await host.list())[0]!
+    expect(reviewMissing(previous, fresh, hint)).toEqual({
+      permissions: ['data.egress'],
+      scope_ids: ['out'],
+    })
+    expect(reviewMissing(previous, fresh, { ...hint, missing_scope_ids: [] })).toBeUndefined()
+    expect(
+      reviewMissing(previous, fresh, { ...hint, policy_revision: onlineRevision }),
+    ).toBeUndefined()
+    expect(reviewMissing(previous, { ...fresh, id: 'demo.other.main' }, hint)).toBeUndefined()
+    item.granted_permissions.push('data.egress')
+    item.granted_scopes.push(item.egress_scopes[1]!)
+    const scopeOnly = { ...hint, missing_permissions: [] }
+    expect(reviewMissing(previous, (await host.list())[0]!, scopeOnly)).toEqual({
+      permissions: [],
+      scope_ids: ['out'],
+    })
+    item.egress_scopes[0]!.target = 'other.invalid'
+    expect(reviewMissing(previous, (await host.list())[0]!, scopeOnly)).toBeUndefined()
+  })
+  it('重新添加时不能静默清掉仅在个人授权里保留的旧权限', async () => {
+    const { item, api, ports, change } = await webSetup()
+    item.enabled = false
+    item.granted_permissions = []
+    api.appGrants.mockResolvedValueOnce([{ ...item, granted_permissions: ['old.retained'] }])
+    ports.confirm.mockResolvedValue(false)
+    await expect(change('add')).rejects.toMatchObject({ code: 'paused' })
+    expect(ports.confirm).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      '清空授权并添加',
+    )
+    expect(api.appAccess).not.toHaveBeenCalled()
+  })
   it('仅合并用户指定的一项范围，系统确认使用在线声明并保留已有权限', async () => {
     const { change, ports, api, item } = await webSetup()
     await change({ allow: 'data.egress', scopeId: 'out' })

@@ -150,7 +150,7 @@ export type WebHandle = { webTicket: string; title: string; dirty: boolean }
 export type WebBounds = { x: number; y: number; width: number; height: number }
 export type WebEvent =
   | (WebHandle & { kind: 'status' })
-  | { webTicket: string; kind: 'search' | 'closed' | 'invalidated' | 'crash' }
+  | { webTicket: string; kind: 'search' | 'closed' | 'invalidated' | 'crash' | 'permission-review' }
 
 export interface DesktopBridge {
   state(): Promise<Reply<Snapshot>>
@@ -189,7 +189,7 @@ export interface DesktopBridge {
     version: string,
     change: SettingsChange,
   ): Promise<Reply<PersonalSettings>>
-  appsList(): Promise<Reply<AppSummary[]>>
+  appsList(review?: boolean): Promise<Reply<AppSummary[]>>
   appGrants(): Promise<Reply<AppGrant[]>>
   appSettings(moduleId: string, appRevision: string): Promise<Reply<PersonalSettings>>
   saveAppSettings(

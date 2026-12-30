@@ -591,6 +591,7 @@
   font-size: 13px;
   margin: 6px 0;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .app-grants span {
   gap: 6px;
@@ -604,9 +605,45 @@
   flex-wrap: wrap;
   gap: 8px 18px;
 }
-.catalog-details .app-scope {
-  flex-basis: 100%;
+.permission-request {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--warning);
+  color: var(--amber);
+}
+.permission-request,
+.permission-group {
   overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.permission-group h4 {
+  margin: 12px 0 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.permission-choice + .permission-choice:not(:empty),
+.permission-choice .app-scope {
+  margin-top: 6px;
+}
+.permission-choice [data-risk] {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--warning);
+  font-size: 12px;
+  color: var(--amber);
+}
+.catalog-title .raw-access,
+.permission-choice [data-risk='destructive'],
+.permission-choice [data-risk='egress'] {
+  color: var(--danger);
+}
+.permission-choice button {
+  max-width: 100%;
+  text-align: left;
 }
 .catalog-details button.link.danger {
   margin: 0;

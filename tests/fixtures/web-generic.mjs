@@ -48,24 +48,66 @@ export function genericFixture() {
     }
   }
   publish(0)
+  let definitions
+  let revokeOnCall = false
   const probe = (globalThis.inventory = {
     calls: [],
     grants: [],
+    scopes: [],
     prompts: [],
+    details: [],
+    cancelNext: false,
     upgrade: () => publish(1),
+    enableDictionary(mode) {
+      publish(1)
+      // Another client has already approved an unknown ID and one external target.
+      item.policy_revision = 'd'.repeat(64)
+      item.granted_permissions = ['demo.retained', 'data.egress']
+      revokeOnCall = mode === 'revoke-on-call'
+      if (revokeOnCall) item.granted_permissions.push('demo.revise')
+      item.granted_scopes = [...item.egress_scopes]
+      item.requested_permissions.push('demo.retained', 'demo.revise', 'demo.broken')
+      item.exports.revise = { permissions: ['demo.revise'] }
+      const revise = {
+        id: 'demo.revise',
+        name: '修订条目',
+        description: '仅修订合成<b>条目</b>。',
+        category: 'stock',
+        risk: 'write',
+        requires_scopes: false,
+      }
+      definitions = {
+        'demo.revise': revise,
+        'demo.broken': { ...revise, id: 'demo.other', name: '错误定义' },
+        'demo.audit': { ...revise, id: 'demo.audit', name: '未申请的审计权限' },
+        'data.egress': {
+          id: 'data.egress',
+          name: '发送统计',
+          description: '只发送合成统计。',
+          category: 'data',
+          risk: 'egress',
+          requires_scopes: true,
+        },
+      }
+    },
     changedTarget: false,
   })
   return {
     confirm(options) {
       const action = options.buttons[1]
       probe.prompts.push(action)
+      probe.details.push(options.detail)
+      if (probe.cancelNext) {
+        probe.cancelNext = false
+        return 0
+      }
       return ['确认授权', '撤回授权'].includes(action) ? 1 : 0
     },
     respond(path, init) {
       if (path === '/modules')
         return probe.changedTarget
           ? new Response(null, { status: 503 })
-          : Response.json({ modules: [item] })
+          : Response.json({ modules: [item], permission_definitions: definitions })
       if (path === '/users/me/module-grants') {
         if (probe.changedTarget) {
           const granted_scopes = item.granted_scopes.map((s) => ({ ...s, target: 'other.invalid' }))
@@ -87,6 +129,7 @@ export function genericFixture() {
           policy.granted_scope_ids.includes(s.id),
         )
         probe.grants.push(policy.granted_permissions)
+        probe.scopes.push(policy.granted_scope_ids)
         item.policy_revision = String(probe.grants.length + 1).repeat(64)
         return Response.json(item)
       }
@@ -107,6 +150,33 @@ export function genericFixture() {
         probe.calls.push(call.method)
         if (call.app_id === item.id && call.app_revision === item.app_revision) {
           if (call.method === 'welcome') return Response.json({ greeting: '你好' })
+          if (call.method === 'revise' && item.granted_permissions.includes('demo.revise')) {
+            if (revokeOnCall) {
+              // Revoked after the desktop preflight, before Core dispatches the write.
+              revokeOnCall = false
+              item.policy_revision = 'e'.repeat(64)
+              item.granted_permissions = item.granted_permissions.filter(
+                (id) => id !== 'demo.revise',
+              )
+              return Response.json(
+                {
+                  type: 'https://example.com/problems/permission-denied',
+                  title: '当前账号未授予所需权限',
+                  status: 403,
+                  permission_request: {
+                    app_id: item.id,
+                    app_revision: item.app_revision,
+                    policy_revision: item.policy_revision,
+                    method: call.method,
+                    missing_permissions: ['demo.revise'],
+                    missing_scope_ids: [],
+                  },
+                },
+                { status: 403, headers: { 'content-type': 'application/problem+json' } },
+              )
+            }
+            return Response.json({ revised: true })
+          }
           if (call.method === 'send_count' && item.granted_scopes.some((s) => s.id === 'report'))
             return Response.json({ accepted: true })
           if (
