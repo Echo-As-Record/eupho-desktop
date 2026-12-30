@@ -36,6 +36,15 @@
 
 ## 20003 真实联调记录
 
+### 动态权限字典与 Records #11
+
+2026-12-30，Desktop [`d27a4a9`](https://github.com/eupho-project/eupho-desktop/commit/d27a4a97af2ebdbb981574205ed823c80eafc4b4)，macOS 26.7.3 arm64、Electron 45.8.2 开发构建。全新隔离用户目录及普通测试账号，不记住登录，自动上传与清理关闭。自动化操作真实工作台和内嵌页面，原生确认由脚本代答。仅访问 20003，实例 ID 匹配，`normal`、Core 0.19.0、`dev0-3`，部署 SHA 未核实。
+
+- 初始原件和个人应用授权均为空。目录有 Records 和 Processing，Core 字典有 11 项。Records 0.1.0 的 `app_revision` 为 `53f9f54a92b72632e7db5015f8ea5278200f5e42c5b6898eb4788b6d3f37bd5b`，初始 `policy_revision` 为 `a31a67f4453b308bbdee367e350032dfadf4a22c092d2917e778438d216076f3`。仅申请 `records.read`，导出 `browse` 和 `record_types`。
+- 从 [Records #11 合并提交](https://github.com/eupho-project/eupho-records/tree/da1706baf6e59067884da0f1f0d0ab267cf56ecf/web)按归档规则独立复算：54,532 字节，SHA-256 `d710a50e86318f9c8b398751a3ca4aa423d138229f24e5e2993f303254107f06`。Runtime 1.0，三次实下载均与目录和复算结果一致。仅确认前端内容相同，不推断后端部署提交。
+- 零权限添加后打开，`browse` 本地拒绝、零业务请求。详情只展示该应用申请的一项权限；界面与系统确认内容均核对 Core 说明和敏感读取提示。取消后无新增写入，页面保留；确认后仅授予 `records.read`，旧页关闭。重开后首次查询、类别、今天、刷新共三次 `browse` 和一次 `record_types`，均返回 200，空列表及空类别提示正确。
+- 撤权后关页，复查权限为空；重开后 `record_types` 本地拒绝，未新增业务请求。移除个人授权和退出均为 204，复查授权列表为空。测试账号留在测试服，未上传文件或修改全服部署。未验证非空记录、向上翻页、分钟定位、Processing 实际授权、新增写权限、真实并发撤权、原生弹窗操作及 Windows 实机。
+
 ### 通用宿主与 Records #4
 
 2026-12-29，Desktop `6d8e8b374babc309e77d1446abdbf48365b1aeb3`，macOS 26.7.3 arm64，Electron 45.8.2 开发构建。使用全新隔离目录，自动化通过 Desktop 桥接接口与真实内嵌视图操作，业务请求仅发往 20003，原生确认由脚本代答。实例 ID 与构建配置一致，Core 0.17.0、`normal`、`dev0-3`，部署 SHA 未核实。
