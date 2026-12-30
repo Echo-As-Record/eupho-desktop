@@ -119,6 +119,40 @@ function retryHint(value: string | null) {
     : '请稍后再试。'
 }
 
+type WebRequest = { app: WebApp; method: string }
+
+// Project only IDs from the original export. A concurrent revocation can change
+// the policy in flight; the host must check the exact delta against a fresh catalog.
+function webPermission(value: unknown, { app, method }: WebRequest) {
+  const needs = app.needs[method]
+  if (!needs || !value || typeof value !== 'object' || Array.isArray(value)) return
+  const hint = value as Record<string, unknown>
+  if (
+    Object.keys(hint).length !== 6 ||
+    hint.app_id !== app.id ||
+    hint.app_revision !== app.app_revision ||
+    hint.method !== method ||
+    typeof hint.policy_revision !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(hint.policy_revision)
+  )
+    return
+  function subset(input: unknown, declared: string[]) {
+    if (!Array.isArray(input) || input.length > declared.length) return
+    const ids = declared.filter((id) => input.includes(id))
+    // The declaration has unique IDs, so this also rejects duplicate hints.
+    if (ids.length === input.length) return ids
+  }
+  const missing_permissions = subset(hint.missing_permissions, needs.permissions)
+  const missing_scope_ids = subset(hint.missing_scope_ids, needs.scope_ids)
+  if (
+    !missing_permissions ||
+    !missing_scope_ids ||
+    !(missing_permissions.length || missing_scope_ids.length)
+  )
+    return
+  return { method, policy_revision: hint.policy_revision, missing_permissions, missing_scope_ids }
+}
+
 // Neither a proxy-generated 401 nor invalid login credentials prove a saved token expired.
 function problem(
   response: Response,
@@ -261,7 +295,7 @@ function apiSender(target: TransportTarget, adapter: RequestTransport | typeof f
     body?: string | FormData,
     cancel?: AbortSignal,
     fileSink?: (response: Response, signal: AbortSignal) => Promise<void>,
-    appSlot?: AppSlot,
+    route?: AppSlot | WebRequest,
   ) {
     const appCall = path === '/app-calls'
     const webCallRequest = appCall && target.protocol === 'dev0-3'
@@ -335,8 +369,13 @@ function apiSender(target: TransportTarget, adapter: RequestTransport | typeof f
           const suffix = type.slice(problems.length)
           if (/^[a-z][a-z0-9-]{0,63}$/.test(suffix)) failure.problem = suffix
           if (appCall && response.status === 403 && suffix === 'permission-denied') {
-            const missing = appPermission(permission)
-            if (missing) failure.permission = missing
+            if (webCallRequest) {
+              const hint = typeof route === 'object' && webPermission(permission, route)
+              if (hint) failure.webPermission = hint
+            } else {
+              const missing = appPermission(permission)
+              if (missing) failure.permission = missing
+            }
           }
         }
         const hint = response.headers.get('retry-after')
@@ -358,7 +397,7 @@ function apiSender(target: TransportTarget, adapter: RequestTransport | typeof f
         if (response.status !== 204) invalid()
         return {}
       }
-      const accepted = appCall && appSlot === 'generate' && response.status === 202
+      const accepted = appCall && route === 'generate' && response.status === 202
       if (
         mime !== 'application/json' ||
         (path === '/auth/register'
@@ -686,7 +725,7 @@ export class EarApi {
   private async webAttachment(
     token: string,
     signal: AbortSignal,
-    source: { path: string; frontend: { size: number } } | { call: string },
+    source: { path: string; frontend: { size: number } } | (WebRequest & { call: string }),
   ) {
     let file: Awaited<ReturnType<typeof readWebAttachment>> | undefined
     const zip = 'frontend' in source
@@ -699,6 +738,7 @@ export class EarApi {
       async (response, combined) => {
         file = await readWebAttachment(response, combined, zip ? source.frontend : undefined)
       },
+      zip ? undefined : source,
     )
     if (!file) invalid()
     return file
@@ -715,8 +755,14 @@ export class EarApi {
     if (this.protocol !== 'dev0-3') invalid()
     const call = webCall(app, method, args, binary)
     try {
-      if (binary) return { attachment: await this.webAttachment(token, signal, { call }) }
-      return { value: await this.send('/app-calls', 'POST', token, call, signal) }
+      if (binary)
+        return { attachment: await this.webAttachment(token, signal, { call, app, method }) }
+      return {
+        value: await this.send('/app-calls', 'POST', token, call, signal, undefined, {
+          app,
+          method,
+        }),
+      }
     } catch (error) {
       // Business errors are also results: recheck the active page and grants before delivery.
       if (error instanceof WebRejection) return { appError: error.appError }

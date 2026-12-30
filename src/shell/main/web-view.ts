@@ -1,12 +1,18 @@
 import { type BrowserWindow, session, WebContentsView } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { isDeepStrictEqual } from 'node:util'
 import { ApiError, type EarApi } from '../../infrastructure/http'
 import { unpackFrontend } from '../../infrastructure/web-bundle'
-import { AppError, coversGrant, mayInvoke, webManifest } from '../../modules/apps'
+import {
+  AppError,
+  coversGrant,
+  mayInvoke,
+  reviewMissing,
+  sameAccess,
+  webManifest,
+} from '../../modules/apps'
 import { SessionError, type Identity } from '../../modules/identity'
-import type { AppGrant, AppSummary, WebApp } from '../../contracts/apps'
+import type { AppGrant, AppSummary, WebApp, WebPermissionRequest } from '../../contracts/apps'
 import type { WebBounds, WebEvent, WebHandle } from '../../contracts/desktop'
 import { bindWebLifecycle } from './web-lifecycle'
 
@@ -115,24 +121,12 @@ function place(parent: BrowserWindow, view: WebContentsView, bounds: unknown) {
   }
 }
 
-function sameAccess(item: AppSummary | WebApp, app: WebApp) {
-  const manifest = 'frontend' in item ? webManifest(item) : item.webManifest
-  return (
-    item.enabled &&
-    ('frontend' in item ? item.entry : item.webStatus) === app.entry &&
-    item.version === app.version &&
-    item.app_revision === app.app_revision &&
-    item.policy_revision === app.policy_revision &&
-    coversGrant(item, app) &&
-    coversGrant(app, item) &&
-    isDeepStrictEqual(item.egress_scopes, app.egress_scopes) &&
-    isDeepStrictEqual(manifest, webManifest(app))
-  )
-}
-
 // One foreground page per desktop session. A new view gets a new in-memory
 // origin partition and cannot inherit an old IPC handler or an in-flight reply.
 export class WebAppView {
+  // A single-use hint, bound to the original session even across A → B → A.
+  // Retain neither the call arguments nor any capability to replay it.
+  private review?: { app: WebApp; hint: WebPermissionRequest; check: () => void }
   private active?: {
     controller: AbortController
     id: string
@@ -172,13 +166,26 @@ export class WebAppView {
   }
 
   close(id?: unknown) {
+    if (id === undefined || this.review?.app.id === id) delete this.review
     if (id === undefined || this.active?.id === id) this.active?.controller.abort()
   }
 
-  async reconcile<T extends AppGrant | AppSummary>(list: Promise<T[]>) {
+  async reconcile<T extends AppGrant | AppSummary>(list: Promise<T[]>, review = false) {
     // A late directory response must not close a replacement view.
     const controller = this.active?.controller
+    const pending = review && this.review
     const items = await list
+    if (pending && pending === this.review) {
+      delete this.review
+      pending.check()
+      const item: AppGrant | AppSummary | undefined = items.find(
+        (entry) => entry.id === pending.app.id,
+      )
+      if (item && 'app_revision' in item) {
+        const missing = reviewMissing(pending.app, item, pending.hint)
+        if (missing) item.permissionRequest = missing
+      }
+    }
     const app = this.active?.app
     if (!app || controller !== this.active?.controller) return items
     const item: AppGrant | AppSummary | undefined = items.find((entry) => entry.id === app.id)
@@ -199,6 +206,7 @@ export class WebAppView {
     const account = this.identity.account()
     if (this.active && (!(await this.requestClose()) || this.active))
       throw new AppError('已取消切换应用。', 'denied')
+    delete this.review
     const controller = new AbortController()
     const { signal } = controller
     // Also invalidate an open that is still verifying the session or loading the directory.
@@ -316,7 +324,9 @@ export class WebAppView {
               ? 'closed'
               : signal.reason === 'crash'
                 ? 'crash'
-                : 'invalidated',
+                : signal.reason === 'permission-review'
+                  ? 'permission-review'
+                  : 'invalidated',
         })
       },
       { once: true },
@@ -343,7 +353,17 @@ export class WebAppView {
           lifetime.throwIfAborted()
           if (!mayInvoke(current, method)) return deny('permission-denied')
           progress.phase = 'calling'
-          const reply = await this.api.webInvoke(token, current, method, args, lifetime, binary)
+          const reply = await this.api
+            .webInvoke(token, current, method, args, lifetime, binary)
+            .catch((error: unknown) => {
+              if (error instanceof ApiError && error.webPermission && !lifetime.aborted) {
+                check()
+                guard()
+                this.review = { app: current, hint: error.webPermission, check }
+                controller.abort('permission-review')
+              }
+              throw error
+            })
           progress.phase = 'rechecking'
           lifetime.throwIfAborted()
           check()

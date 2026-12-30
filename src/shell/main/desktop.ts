@@ -386,7 +386,7 @@ export async function registerDesktop(
     processorSettings: (_w, id, version) => target.processors.settings(id, version),
     saveProcessorSettings: (_w, id, version, change) =>
       target.processors.saveSettings(id, version, change),
-    appsList: () => target.web.reconcile(target.apps.list()),
+    appsList: (_w, review) => target.web.reconcile(target.apps.list(), review === true),
     appGrants: () => target.web.reconcile(target.apps.grants()),
     appSettings: (_w, id, revision) => target.apps.settings(id, revision),
     saveAppSettings: (_w, id, revision, change) => target.apps.saveSettings(id, revision, change),

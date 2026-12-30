@@ -96,11 +96,17 @@ export function Workspace({
         setManaging(false)
         setWeb({ app: web.app })
         feedback('应用页面意外关闭，请重新加载。')
-      } else if (event.kind === 'invalidated' || !leaving.current) {
+      } else if (
+        event.kind === 'invalidated' ||
+        event.kind === 'permission-review' ||
+        !leaving.current
+      ) {
         setWeb(null)
         setManaging(false)
         setInspectApp(web.app.id)
         setPage('catalog')
+        if (event.kind === 'permission-review')
+          feedback('应用权限已变化。请点「刷新」核对上次操作所需的权限。')
         if (event.kind === 'closed') void catalog.refresh()
       }
     })
@@ -512,7 +518,7 @@ export function Workspace({
                 disabled={busy || catalog.pending}
                 onClick={() => {
                   feedback('')
-                  void catalog.refresh()
+                  void catalog.refresh(true)
                 }}
               >
                 <Icon name="refresh" size={16} />

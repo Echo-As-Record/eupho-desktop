@@ -13,9 +13,11 @@
 | 6 传输 | 已实现，真实 M4A 往返通过 | 见下方验证范围 |
 | 6.5 可靠性 | 客户端实现和合成回归已完成 | `dev0-2` 与过渡通道 `dev0-1` 仅供开发，正式 `/api/v1` 未发布；生产服务与保留保障仍见[服务端 #115](https://github.com/eupho-project/eupho-server/issues/115#issuecomment-7861159894) |
 | 7 界面与验收 | 初版工作台已实现 | 按[首版交付条件](README.md#首版交付条件打通原始数据链路)完成双平台验证，区分模拟和真实实例证据 |
-| 8 WebView 业务页 | 通用宿主已通过 macOS 模拟回归和 20003 Records #4 空账号授权、查询、撤权联调 | 通过[发行前验收](#webview-发行前验收) |
+| 8 WebView 业务页 | 通用宿主已通过 macOS 模拟回归及 20003 Records #4、#11 和 Processing 只读授权、查询、撤权联调 | 通过[发行前验收](#webview-发行前验收) |
 
 ## WebView 发行前验收
+
+2026-12-30 [动态权限适配 #31](https://github.com/eupho-project/eupho-desktop/issues/31)：已实现 Core 0.19 权限字典、旧实例回退、原生逐项确认和并发撤权后的手动核对。macOS [合成窗口回归](CONTRIBUTING.md#主程序-webview-回归)覆盖保留旧授权与外发范围、并发撤权及写操作不重放。[20003 实测](docs/webview-acceptance.md#动态权限字典与-records-11)确认 Core 0.19.0、11 项权限定义、Records #11 前端、空账号只读授权与类别查询。[Processing 联调](docs/webview-acceptance.md#processing-动态只读授权)仅批准非内置的 `processing.read`，任务和处理器查询成功，原件信息仍不可读。非空分页、真实写权限、系统确认操作及 Windows 实机仍待验，不作为阶段 8 完成依据。
 
 首发依据 [Server #168 的 dev0-3 / App 3.0](https://github.com/eupho-project/eupho-server/blob/c8491b8da8374ab55ebd96b7c62a3a9d4b1326c9/docs/proposals/webview.md#验收清单与待决项)，不把 T12 旧客户端兼容、旧环境部署或跨版本升级作为 Desktop 首发条件。仍须保护本机原件和待传任务，不跨实例补传或复用授权。
 

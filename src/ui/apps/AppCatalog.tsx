@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { AppSummary, AppGrant, AppChange, AppPermission } from '../../contracts/apps'
+import {
+  permissionRisks,
+  type AppSummary,
+  type AppGrant,
+  type AppChange,
+  type PermissionDefinition,
+} from '../../contracts/apps'
 import type { Reply } from '../../contracts/desktop'
 import type { Session } from '../useSession'
 import { Empty, Icon } from '../Icon'
 
-const labels: Record<AppPermission, string> = {
+const labels: Record<string, string> = {
   'records.read': '读取全部记录（含未来新增类型）',
   'raw_data.read_metadata': '查看文件列表和信息',
   'raw_data.read_content': '读取原文件内容',
@@ -36,12 +42,16 @@ export function useCatalog(session: Session) {
   const [issue, setIssue] = useState('')
   const seq = useRef(0)
   const lifetime = useRef(0)
-  useLayoutEffect(
-    () => () => {
+  useLayoutEffect(() => {
+    // Never render the previous owner's permissions while waiting for a new directory.
+    setItems([])
+    setGrants([])
+    setIssue('')
+    return () => {
       lifetime.current++
-    },
-    [origin, user?.id],
-  )
+      seq.current++
+    }
+  }, [origin, info?.instance_id, user?.id])
   const current = useRef(session)
   current.current = session
   const invoke = useCallback(async <T,>(operation: () => Promise<Reply<T>>): Promise<T> => {
@@ -65,36 +75,39 @@ export function useCatalog(session: Session) {
     }
     throw reply
   }, [])
-  const refresh = useCallback(async () => {
-    const generation = ++seq.current
-    if (!current.current.snapshot.user || current.current.snapshot.offline || !supported) {
-      setItems([])
-      setGrants([])
-      setPending(false)
-      return
-    }
-    setPending(true)
-    setIssue('')
-    try {
-      const [list, personal] = await Promise.allSettled([
-        invoke(() => window.ear.appsList()),
-        invoke(() => window.ear.appGrants()),
-      ])
-      if (generation !== seq.current) return
-      setItems(list.status === 'fulfilled' ? list.value : [])
-      setGrants(personal.status === 'fulfilled' ? personal.value : [])
-      if (list.status === 'rejected') setIssue('应用加载失败，请检查网络或服务器后刷新。')
-      else if (personal.status === 'rejected') setIssue('权限加载失败，刷新后再试移除应用。')
-    } catch (error) {
-      if (generation === seq.current) {
-        setIssue((error as { error?: string }).error ?? '暂时无法获取应用，请重试。')
+  const refresh = useCallback(
+    async (review = false) => {
+      const generation = ++seq.current
+      if (!current.current.snapshot.user || current.current.snapshot.offline || !supported) {
         setItems([])
         setGrants([])
+        setPending(false)
+        return
       }
-    } finally {
-      if (generation === seq.current) setPending(false)
-    }
-  }, [invoke, supported])
+      setPending(true)
+      setIssue('')
+      try {
+        const [list, personal] = await Promise.allSettled([
+          invoke(() => window.ear.appsList(review)),
+          invoke(() => window.ear.appGrants()),
+        ])
+        if (generation !== seq.current) return
+        setItems(list.status === 'fulfilled' ? list.value : [])
+        setGrants(personal.status === 'fulfilled' ? personal.value : [])
+        if (list.status === 'rejected') setIssue('应用加载失败，请检查网络或服务器后刷新。')
+        else if (personal.status === 'rejected') setIssue('权限加载失败，刷新后再试移除应用。')
+      } catch (error) {
+        if (generation === seq.current) {
+          setIssue((error as { error?: string }).error ?? '暂时无法获取应用，请重试。')
+          setItems([])
+          setGrants([])
+        }
+      } finally {
+        if (generation === seq.current) setPending(false)
+      }
+    },
+    [invoke, supported],
+  )
   useEffect(() => {
     let mounted = true
     void Promise.resolve().then(() => {
@@ -104,7 +117,7 @@ export function useCatalog(session: Session) {
       mounted = false
       seq.current++
     }
-  }, [user?.id, origin, offline, refresh])
+  }, [user?.id, origin, info?.instance_id, offline, refresh])
   async function remove(grant: AppGrant) {
     if (pending || current.current.busy) return
     const epoch = lifetime.current
@@ -112,6 +125,7 @@ export function useCatalog(session: Session) {
       'appRemove',
       () => window.ear.appRemove(grant.id, grant.policy_revision),
       () => {
+        if (epoch !== lifetime.current) return
         setItems((list) => list.filter((m) => m.id !== grant.id))
         setGrants((list) => list.filter((m) => m.id !== grant.id))
         current.current.feedback('', '已撤销授权，已有文档仍保留。')
@@ -127,6 +141,7 @@ export function useCatalog(session: Session) {
       'appChange',
       () => window.ear.appChange(app.id, app.app_revision, app.policy_revision, action),
       (next) => {
+        if (epoch !== lifetime.current) return
         setItems((list) => list.map((item) => (item.id === next.id ? next : item)))
         current.current.feedback(
           '',
@@ -153,13 +168,23 @@ export function useCatalog(session: Session) {
   }
 }
 
-function Permissions({ grant }: { grant: AppGrant }) {
+function Permissions({
+  grant,
+  definitions,
+}: {
+  grant: AppGrant
+  definitions?: PermissionDefinition[] | undefined
+}) {
+  function label(id: string) {
+    if (definitions) return definitions.find((d) => d.id === id)?.name ?? id
+    return Object.hasOwn(labels, id) ? labels[id] : id
+  }
   return (
     <div className="app-grants">
       {grant.granted_permissions.length ? (
         <>
           <b>已允许：</b>
-          {grant.granted_permissions.map((k) => labels[k]).join('、')}
+          {grant.granted_permissions.map(label).join('、')}
           {grant.granted_scopes.map((s) => (
             <small key={s.id}>
               {s.target} · {s.purpose} · {s.categories.join('、')}
@@ -176,12 +201,39 @@ function Permissions({ grant }: { grant: AppGrant }) {
   )
 }
 
-const grantLabels: Record<Exclude<AppPermission, 'data.egress'>, string> = {
+function OriginalAccessNotice({ grant }: { grant: AppGrant }) {
+  if (!grant.granted_permissions.includes('raw_data.read_content')) return null
+  return <small className="raw-access">已允许读取原件内容，包括录音等真实文件，请复核授权。</small>
+}
+
+const grantLabels: Record<string, string> = {
   'records.read': '允许读取记录',
   'raw_data.read_metadata': '允许查看文件信息',
   'raw_data.read_content': '允许读取原文件',
   'model.invoke': '允许调用模型',
   'background.run': '允许后台运行',
+}
+
+const categoryNames = new Map([
+  ['records', '记录'],
+  ['raw_data', '原始数据'],
+  ['processing', '处理任务'],
+  ['model', '模型'],
+  ['data', '数据'],
+  ['background', '后台任务'],
+])
+
+function PermissionRequest({ app }: { app: AppSummary }) {
+  const request = app.permissionRequest
+  if (!request) return null
+  return (
+    <div role="status" className="permission-request">
+      <b>上次操作缺少：</b>
+      {request.permissions.length > 0 && <div>权限：{request.permissions.join('、')}</div>}
+      {request.scope_ids.length > 0 && <div>外发范围：{request.scope_ids.join('、')}</div>}
+      请逐项核对。授权后不会自动重试，请先确认上次操作的结果。
+    </div>
+  )
 }
 
 function GrantChoices({
@@ -193,13 +245,34 @@ function GrantChoices({
   disabled: boolean
   change: ReturnType<typeof useCatalog>['change']
 }) {
-  return app.webManifest?.requested_permissions.map((allow) => {
+  const manifest = app.webManifest
+  if (!manifest) return null
+  const definitions = manifest.permissionDefinitions
+  const groups = new Map<string, string[]>()
+  // Only render requested IDs. A present but invalid dictionary never enables legacy fallback.
+  const byId = new Map(definitions?.map((d) => [d.id, d]))
+  for (const id of manifest.requested_permissions) {
+    const category = byId.get(id)?.category ?? ''
+    const group = groups.get(category) ?? []
+    group.push(id)
+    groups.set(category, group)
+  }
+  function choice(allow: string, definition: PermissionDefinition | undefined) {
+    if (!definition && (definitions || !Object.hasOwn(labels, allow)))
+      return (
+        <small>
+          <code>{allow}</code> · 无法核验权限说明，不能新增授权。
+        </small>
+      )
     if (allow === 'data.egress')
       return app.egress_scopes
         .filter((scope) => !app.granted_scopes.some((s) => s.id === scope.id))
         .map((scope) => (
           <div className="app-scope" key={scope.id}>
             <small>
+              {app.permissionRequest?.scope_ids.includes(scope.id) && (
+                <b>上次操作需要 · {scope.id} · </b>
+              )}
               {scope.target} · {scope.purpose} · {scope.categories.join('、')}
             </small>
             <button
@@ -213,16 +286,33 @@ function GrantChoices({
         ))
     if (app.granted_permissions.includes(allow)) return null
     return (
-      <button
-        key={allow}
-        className="link"
-        disabled={disabled}
-        onClick={() => void change(app, { allow })}
-      >
-        {grantLabels[allow]}
+      <button className="link" disabled={disabled} onClick={() => void change(app, { allow })}>
+        {definition ? `允许${definition.name}` : grantLabels[allow]}
       </button>
     )
-  })
+  }
+  return Array.from(groups, ([category, ids]) => (
+    <div className="permission-group" key={category}>
+      {category && <h4>{categoryNames.get(category) ?? category}</h4>}
+      {ids.map((id) => {
+        const definition = byId.get(id)
+        return (
+          <div className="permission-choice" key={id}>
+            {app.permissionRequest?.permissions.includes(id) && <b>上次操作需要 · </b>}
+            {definition && (
+              <>
+                <b>{definition.name}</b>{' '}
+                <span data-risk={definition.risk}>{permissionRisks[definition.risk]}</span>{' '}
+                <code>{id}</code>
+                <small>{definition.description}</small>
+              </>
+            )}
+            {choice(id, definition)}
+          </div>
+        )
+      })}
+    </div>
+  ))
 }
 
 export function AppCatalog({
@@ -279,6 +369,7 @@ export function AppCatalog({
                   <h2>{app.name}</h2>
                   {app.description && <small>{app.description}</small>}
                   {reason && <small>{reason}</small>}
+                  <OriginalAccessNotice grant={app} />
                 </div>
                 {app.has_settings && (
                   <button
@@ -325,13 +416,14 @@ export function AppCatalog({
               </div>
               {details && (
                 <div className="catalog-details">
-                  <Permissions grant={app} />
+                  <Permissions grant={app} definitions={app.webManifest?.permissionDefinitions} />
                   <small>
                     版本 {app.version} · <code>{app.id}</code>
                   </small>
+                  {enabled && <PermissionRequest app={app} />}
+                  {enabled && <GrantChoices app={app} disabled={disabled} change={change} />}
                   {enabled && (
                     <div className="actions">
-                      <GrantChoices app={app} disabled={disabled} change={change} />
                       {!!app.granted_permissions.length && (
                         <button
                           className="link"
@@ -394,6 +486,7 @@ export function AppCatalog({
               <div className="catalog-title">
                 <b>{grant.id}</b>
                 <Permissions grant={grant} />
+                <OriginalAccessNotice grant={grant} />
               </div>
               <button
                 className="link danger"

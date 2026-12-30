@@ -8,7 +8,23 @@ export const appPermissions = [
   'data.egress',
   'background.run',
 ] as const
-export type AppPermission = (typeof appPermissions)[number]
+// Only the legacy protocol and the dictionary-free fallback use this closed list.
+export type AppPermission = string
+export const permissionRisks = {
+  sensitive: '敏感读取',
+  write: '写入或计算',
+  destructive: '不可恢复',
+  egress: '数据外发',
+  background: '后台运行',
+} as const
+export type PermissionDefinition = {
+  id: string
+  name: string
+  description: string
+  category: string
+  risk: keyof typeof permissionRisks
+  requires_scopes: boolean
+}
 export type AppSlot = 'index' | 'load' | 'save' | 'delete' | 'generate'
 export type AppAction = 'edit' | 'discard' | 'save' | 'delete' | 'generate'
 export type AppScope = { id: string; target: string; purpose: string; categories: string[] }
@@ -42,6 +58,7 @@ export type AppGrant = {
 export type AppSummary = AppGrant & {
   webStatus?: 'default' | 'desktop' | 'incompatible' | 'unverified'
   webManifest?: WebManifest
+  permissionRequest?: AppNeeds
   app_revision: string
   has_settings?: boolean
   name: string
@@ -50,11 +67,14 @@ export type AppSummary = AppGrant & {
   egress_scopes: AppScope[]
 }
 export type WebManifest = {
+  // Absent only on older Core. An empty array must never select the fallback.
+  permissionDefinitions?: PermissionDefinition[]
   frontend: { runtime: string; size: number; sha256: string }
   requested_permissions: AppPermission[]
   needs: Record<string, AppNeeds>
 }
 export type WebApp = AppSummary & {
+  permissionDefinitions?: PermissionDefinition[]
   requested_permissions: AppPermission[]
   entry: 'desktop' | 'default' | null
   frontend: WebManifest['frontend'] | null
@@ -76,6 +96,10 @@ export type AppMissing = {
   missing_permissions: AppPermission[]
   missing_scope_ids: string[]
 }
+export type WebPermissionRequest = Pick<
+  AppMissing,
+  'policy_revision' | 'method' | 'missing_permissions' | 'missing_scope_ids'
+>
 export type AppPolicy = {
   enabled: boolean
   base_policy_revision: string
@@ -157,8 +181,4 @@ export type AppSnapshot = {
   draft: AppDraft | null
   pending: { request: AppRequest; time: number } | null
 }
-export type AppChange =
-  | 'add'
-  | 'revoke'
-  | { allow: Exclude<AppPermission, 'data.egress'> }
-  | { allow: 'data.egress'; scopeId: string }
+export type AppChange = 'add' | 'revoke' | { allow: AppPermission; scopeId?: string }

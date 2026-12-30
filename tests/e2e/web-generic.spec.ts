@@ -4,8 +4,12 @@ type Probe = {
   inventory: {
     calls: string[]
     grants: string[][]
+    scopes: string[][]
     prompts: string[]
+    details: string[]
+    cancelNext: boolean
     upgrade(): void
+    enableDictionary(mode?: 'revoke-on-call'): void
     changedTarget: boolean
   }
 }
@@ -49,7 +53,7 @@ async function launch() {
     await button('添加应用').click()
     await row.getByRole('button', { name: '添加到侧栏' }).click()
     await expect(row.getByRole('button', { name: '打开', exact: true })).toBeEnabled()
-    return { app, button, row, state, open }
+    return { app, page, button, row, state, open }
   } catch (error) {
     await app.close()
     throw error
@@ -88,6 +92,106 @@ test('通用宿主：新应用零权限启用，单独授权，换包重开及�
       grants: [[], ['raw_data.read_metadata'], []],
       prompts: ['确认授权', '撤回授权'],
     })
+  } finally {
+    await app.close()
+  }
+})
+
+test('动态权限：取消、保留旧授权与外发范围、写入不重放及撤回', async () => {
+  const { app, page, button, row, state, open } = await launch()
+  try {
+    await app.evaluate(() => (globalThis as typeof globalThis & Probe).inventory.enableDictionary())
+    await button('刷新').click()
+    const first = await open(2)
+    expect(await invoke(first, 'revise')).toBe('permission-denied')
+    await button('详情与权限').click()
+    const allow = row.getByRole('button', { name: '允许修订条目', exact: true })
+    await expect(allow).toBeEnabled()
+    await expect(row).toContainText('stock')
+    await expect(row).toContainText('写入或计算')
+    await expect(row).toContainText('仅修订合成<b>条目</b>。')
+    await expect(row).toContainText('demo.retained')
+    await expect(row).toContainText('demo.broken')
+    await expect(row).not.toContainText(/错误定义|未申请的审计权限/)
+    await expect(row.getByRole('button', { name: '允许查看文件信息' })).toHaveCount(0)
+    // An invalid definition must also be rejected if the local UI sends the ID directly.
+    expect(
+      await page.evaluate(() =>
+        window.ear.appChange('synthetic.inventory.main', 'b'.repeat(64), 'd'.repeat(64), {
+          allow: 'demo.broken',
+        }),
+      ),
+    ).toMatchObject({ ok: false })
+    expect(await state()).toEqual({ calls: [], grants: [[]], prompts: [] })
+
+    await app.evaluate(() => {
+      ;(globalThis as typeof globalThis & Probe).inventory.cancelNext = true
+    })
+    await allow.click()
+    await expect(page.getByText('已取消。', { exact: true })).toBeVisible()
+    await expect(allow).toBeEnabled()
+    expect(first.isClosed()).toBe(false)
+    expect(await state()).toEqual({ calls: [], grants: [[]], prompts: ['确认授权'] })
+    const detail = await app.evaluate(
+      () => (globalThis as typeof globalThis & Probe).inventory.details[0],
+    )
+    expect(detail).toContain('修订条目')
+    expect(detail).toContain('写入或计算')
+    expect(detail).toContain('仅修订合成<b>条目</b>。')
+
+    await allow.click()
+    await expect.poll(() => first.isClosed()).toBe(true)
+    const approved = await open(2)
+    expect((await state()).calls).toEqual([])
+    expect(await invoke(approved, 'revise')).toEqual({ revised: true })
+    await button('详情与权限').click()
+    await row.getByRole('button', { name: '撤回授权' }).click()
+    await expect.poll(() => approved.isClosed()).toBe(true)
+    await expect(allow).toBeEnabled()
+    const { calls, grants, prompts } = await state()
+    expect(calls).toEqual(['revise'])
+    expect(prompts).toEqual(['确认授权', '确认授权', '撤回授权'])
+    expect(grants.map((ids) => ids.sort())).toEqual([
+      [],
+      ['data.egress', 'demo.retained', 'demo.revise'],
+      [],
+    ])
+    expect(
+      await app.evaluate(() => (globalThis as typeof globalThis & Probe).inventory.scopes),
+    ).toEqual([[], ['report'], []])
+  } finally {
+    await app.close()
+  }
+})
+
+test('动态权限：并发撤权 403 关闭旧页，手动刷新才提示缺项，不重放写入', async () => {
+  const { app, button, row, state, open } = await launch()
+  try {
+    await app.evaluate(() =>
+      (globalThis as typeof globalThis & Probe).inventory.enableDictionary('revoke-on-call'),
+    )
+    await button('刷新').click()
+    const web = await open(2)
+    await expect(invoke(web, 'revise')).rejects.toThrow()
+    await expect.poll(() => web.isClosed()).toBe(true)
+    const status = row.getByRole('status')
+    const allow = row.getByRole('button', { name: '允许修订条目', exact: true })
+    await expect(row.getByRole('button', { name: '打开', exact: true })).toBeEnabled()
+    await expect(row).toContainText('修订条目')
+    await expect(status).toHaveCount(0)
+    await expect(allow).toHaveCount(0)
+
+    await button('刷新').click()
+    await expect(status).toContainText('上次操作缺少')
+    await expect(status).toContainText('权限：demo.revise')
+    await expect(status).toContainText('不会自动重试')
+    await expect(allow).toBeEnabled()
+    expect(await state()).toEqual({ calls: ['revise'], grants: [[]], prompts: [] })
+
+    await allow.click()
+    await expect(allow).toHaveCount(0)
+    await open(2)
+    expect(await state()).toMatchObject({ calls: ['revise'], prompts: ['确认授权'] })
   } finally {
     await app.close()
   }

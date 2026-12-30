@@ -205,6 +205,133 @@ describe('dev0-3 应用目录', () => {
   })
 })
 
+describe('Core 动态权限字典', () => {
+  const permission = {
+    id: 'demo.revise',
+    name: '修改条目',
+    description: '仅修订合成<b>条目</b>。',
+    category: 'demo',
+    risk: 'write',
+    requires_scopes: false,
+  }
+  const read = { ...permission, id: 'records.read', risk: 'sensitive', name: '读记录' }
+  const item = {
+    ...blank,
+    requested_permissions: ['demo.retained', permission.id],
+    granted_permissions: ['demo.retained'],
+    exports: { revise: { permissions: [permission.id] } },
+    permission_definitions: { [permission.id]: { ...permission, name: '不采信模块字段' } },
+  }
+  const policy = {
+    enabled: true,
+    base_policy_revision: item.policy_revision,
+    granted_permissions: item.requested_permissions,
+    granted_scope_ids: [],
+  }
+  const catalog = (permission_definitions: unknown) =>
+    webCatalog({ modules: [item, records], permission_definitions })
+
+  it('仅投影应用声明内的 Core 定义，保留未知既有授权；PUT 回执不替换字典', async () => {
+    const permission_definitions = {
+      [permission.id]: permission,
+      [read.id]: read,
+      'demo.unrelated': { ...permission, id: 'demo.unrelated' },
+    }
+    const [current, other] = catalog(permission_definitions)
+    expect(current?.permissionDefinitions).toStrictEqual([permission])
+    expect(other?.permissionDefinitions).toStrictEqual([read])
+    expect(current?.needs.revise?.permissions).toEqual([permission.id])
+    expect(webCatalog({ modules: [], permission_definitions })).toEqual([])
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ grants: [item] }))
+      .mockResolvedValueOnce(
+        Response.json({ ...item, granted_permissions: policy.granted_permissions }),
+      )
+    const api = new EarApi(request, {
+      protocol: 'dev0-3',
+      origin: TEST_ORIGIN,
+      instanceId: TEST_INSTANCE,
+    })
+    expect((await api.appGrants('synthetic'))[0]?.granted_permissions).toEqual(['demo.retained'])
+    const saved = await api.appAccess('synthetic', current!, policy)
+    expect(saved).toMatchObject({
+      permissionDefinitions: [permission],
+      granted_permissions: item.requested_permissions,
+    })
+    expect(JSON.parse(String(request.mock.calls[1]![1]?.body))).toStrictEqual(policy)
+  })
+
+  it('仅字典缺省才走旧说明；损坏字典不影响保留与撤回，不能回退批准内置权限', () => {
+    expect(parse(item).permissionDefinitions).toBeUndefined()
+    expect(() => accessBody(parse(item), policy)).toThrow()
+    for (const bad of [null, false, [], {}, 'invalid']) {
+      const [current, other] = catalog(bad)
+      expect(current?.permissionDefinitions).toEqual([])
+      expect(other?.permissionDefinitions).toEqual([])
+      expect(() => accessBody(other!, { ...policy, granted_permissions: [read.id] })).toThrow()
+      for (const granted_permissions of [[], item.granted_permissions]) {
+        const change = { ...policy, granted_permissions }
+        expect(accessBody(current!, change)).toEqual(change)
+        expect(
+          webAccessResult({ ...item, granted_permissions }, current!, change).permissionDefinitions,
+        ).toEqual([])
+      }
+    }
+  })
+
+  it('损坏或不支持的定义只阻止该项新增授权，不使其他应用失效', () => {
+    for (const patch of [
+      { id: 'demo.mismatch' },
+      { risk: 'unknown' },
+      { risk: 'constructor' },
+      { risk: 'egress' },
+      { requires_scopes: true },
+      { requires_scopes: 0 },
+      { interaction: 'custom' },
+      { name: '  ' },
+      { description: null },
+      { category: 'x\ny' },
+      { name: '\u202e测试' },
+      { description: 'a'.repeat(1025) },
+    ]) {
+      const [current, other] = catalog({
+        [permission.id]: { ...permission, ...patch },
+        [read.id]: read,
+      })
+      expect(current?.permissionDefinitions).toEqual([])
+      expect(other?.permissionDefinitions).toStrictEqual([read])
+      expect(() => accessBody(current!, policy)).toThrow()
+    }
+    for (const id of [null, 5, '', 'new\ncap', 'constructor', '\u202efoo'])
+      expect(() => parse({ ...blank, requested_permissions: [id] })).toThrow()
+  })
+
+  it('data.egress 必须同时声明外发风险与范围，已持有该权限也不能借损坏定义增加目标', () => {
+    const a = { id: 'a', target: 'a.invalid', purpose: '合成测试', categories: ['audio'] }
+    const b = { ...a, id: 'b', target: 'b.invalid' }
+    const id = 'data.egress'
+    const definition = { ...permission, id, risk: 'egress', requires_scopes: true }
+    const modules = [
+      {
+        ...blank,
+        requested_permissions: [id],
+        granted_permissions: [id],
+        granted_scopes: [a],
+        egress_scopes: [a, b],
+      },
+    ]
+    const change = { ...policy, granted_permissions: [id], granted_scope_ids: ['a', 'b'] }
+    const target = (patch: object) =>
+      webCatalog({ modules, permission_definitions: { [id]: { ...definition, ...patch } } })[0]!
+    expect(accessBody(target({}), change)).toEqual(change)
+    for (const patch of [{ risk: 'write' }, { requires_scopes: false }]) {
+      expect(target(patch).permissionDefinitions).toEqual([])
+      expect(() => accessBody(target(patch), change)).toThrow()
+    }
+  })
+})
+
 describe('WebView 授权与业务信封', () => {
   it('完整策略写入后只接受同一应用、声明、授权和修订', () => {
     const policy: AppPolicy = {

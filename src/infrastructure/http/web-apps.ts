@@ -1,5 +1,10 @@
 import { isDeepStrictEqual, types } from 'node:util'
-import type { AppPolicy, WebApp } from '../../contracts/apps'
+import {
+  permissionRisks,
+  type AppPolicy,
+  type PermissionDefinition,
+  type WebApp,
+} from '../../contracts/apps'
 import {
   appDeclaration,
   appNeeds,
@@ -66,7 +71,7 @@ function desktopFrontend(value: unknown): Pick<WebApp, 'entry' | 'frontend'> {
 }
 
 function webApp(m: Record<string, unknown>): WebApp {
-  const app = appDeclaration(m)
+  const app = appDeclaration(m, 'dev0-3')
   const available = app.egress_scopes.map((s) => s.id)
   check(!!available.length === app.requested_permissions.includes('data.egress'))
   const exports = Object.entries(object(m.exports))
@@ -82,8 +87,58 @@ function webApp(m: Record<string, unknown>): WebApp {
   return { ...app, ...desktopFrontend(m.frontend), methods: Object.keys(needs), needs }
 }
 
+function label(value: unknown, limit: number) {
+  check(
+    typeof value === 'string' &&
+      value.trim() &&
+      value.length <= limit &&
+      !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(value),
+  )
+  return value
+}
+
+function knownRisk(risk: unknown): risk is PermissionDefinition['risk'] {
+  return typeof risk === 'string' && Object.hasOwn(permissionRisks, risk)
+}
+
+function definitions(value: unknown, requested: string[]): PermissionDefinition[] {
+  const result: PermissionDefinition[] = []
+  for (const id of requested) {
+    try {
+      const dictionary = object(value)
+      if (!Object.hasOwn(dictionary, id)) continue
+      const d = object(dictionary[id])
+      const { risk, requires_scopes } = d
+      // Unknown interaction fields are not harmless display extensions. Only
+      // data.egress has a supported target/purpose/category confirmation.
+      check(Object.keys(d).length === 6 && d.id === id && knownRisk(risk))
+      check(requires_scopes === (id === 'data.egress') && (risk === 'egress') === requires_scopes)
+      result.push({
+        id,
+        name: label(d.name, 128),
+        description: label(d.description, 1024),
+        category: label(d.category, 64),
+        risk,
+        requires_scopes,
+      })
+    } catch {
+      // Isolate an unusable definition, not the whole directory or revoke path.
+    }
+  }
+  return result
+}
+
 export function webCatalog(value: unknown): WebApp[] {
-  return selectModules(object(value).modules, 'app', webApp)
+  const catalog = object(value)
+  const apps = selectModules(catalog.modules, 'app', webApp)
+  if (Object.hasOwn(catalog, 'permission_definitions')) {
+    for (const app of apps)
+      app.permissionDefinitions = definitions(
+        catalog.permission_definitions,
+        app.requested_permissions,
+      )
+  }
+  return apps
 }
 
 export function webAccessResult(value: unknown, app: WebApp, policy: AppPolicy): WebApp {
@@ -97,6 +152,10 @@ export function webAccessResult(value: unknown, app: WebApp, policy: AppPolicy):
       isDeepStrictEqual(result.requested_permissions, app.requested_permissions) &&
       isDeepStrictEqual(result.egress_scopes, app.egress_scopes),
   )
+  // PUT returns a module, not a new Core dictionary. Do not downgrade to the
+  // legacy fallback or accept labels injected into the module itself.
+  if (app.permissionDefinitions !== undefined)
+    result.permissionDefinitions = app.permissionDefinitions
   return result
 }
 

@@ -4,8 +4,10 @@ import {
   type AppGrant,
   type AppPolicy,
   type AppScope,
+  type AppSummary,
   type WebApp,
   type WebManifest,
+  type WebPermissionRequest,
 } from '../../contracts/apps'
 
 // The HTTP adapter has already selected the platform entry and validated the
@@ -13,7 +15,78 @@ import {
 export function webManifest(app: WebApp): WebManifest | undefined {
   const { frontend, requested_permissions, needs } = app
   if (!app.entry || frontend?.runtime !== '1.0') return
-  return { frontend, requested_permissions, needs }
+  return {
+    frontend,
+    requested_permissions,
+    needs,
+    ...(app.permissionDefinitions && { permissionDefinitions: app.permissionDefinitions }),
+  }
+}
+
+// A policy can change while a call is in flight. Reconcile only against a fresh
+// directory for the same delivery. A hint never supplies labels or a PUT body.
+export function reviewMissing(previous: WebApp, fresh: AppSummary, hint: WebPermissionRequest) {
+  const manifest = fresh.webManifest
+  if (
+    !fresh.enabled ||
+    !manifest ||
+    fresh.policy_revision !== hint.policy_revision ||
+    !previous.methods.includes(hint.method) ||
+    !sameWebDeclaration(previous, fresh)
+  )
+    return
+  const needs = manifest.needs[hint.method]
+  if (!needs) return
+  const permissions = needs.permissions.filter((p) => !fresh.granted_permissions.includes(p))
+  const scope_ids = needs.scope_ids.filter((id) => !fresh.granted_scopes.some((s) => s.id === id))
+  if (
+    (!permissions.length && !scope_ids.length) ||
+    !sameIds(permissions, hint.missing_permissions) ||
+    !sameIds(scope_ids, hint.missing_scope_ids)
+  )
+    return
+  return { permissions, scope_ids }
+}
+
+const sameIds = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((id) => b.includes(id))
+
+// Compare validated, projected declarations, including the dictionary (which
+// is not covered by app_revision). Only the policy may differ on a 403.
+function sameWebDeclaration(previous: WebApp, fresh: WebApp | AppSummary) {
+  const manifest = 'frontend' in fresh ? webManifest(fresh) : fresh.webManifest
+  if (!manifest || !previous.frontend) return false
+  return (
+    previous.id === fresh.id &&
+    previous.app_revision === fresh.app_revision &&
+    previous.entry === ('frontend' in fresh ? fresh.entry : fresh.webStatus) &&
+    previous.version === fresh.version &&
+    previous.name === fresh.name &&
+    previous.egress_scopes.length === fresh.egress_scopes.length &&
+    previous.egress_scopes.every((s) => matchesScope(s, fresh.egress_scopes)) &&
+    previous.frontend.sha256 === manifest.frontend.sha256 &&
+    previous.frontend.size === manifest.frontend.size &&
+    previous.frontend.runtime === manifest.frontend.runtime &&
+    sameIds(previous.requested_permissions, manifest.requested_permissions) &&
+    previous.methods.length === Object.keys(manifest.needs).length &&
+    previous.methods.every((method) => {
+      const a = previous.needs[method],
+        b = manifest.needs[method]
+      return a && b && sameIds(a.permissions, b.permissions) && sameIds(a.scope_ids, b.scope_ids)
+    }) &&
+    JSON.stringify(previous.permissionDefinitions) ===
+      JSON.stringify(manifest.permissionDefinitions)
+  )
+}
+
+export function sameAccess(item: AppSummary | WebApp, app: WebApp) {
+  return (
+    item.enabled &&
+    item.policy_revision === app.policy_revision &&
+    coversGrant(item, app) &&
+    coversGrant(app, item) &&
+    sameWebDeclaration(app, item)
+  )
 }
 
 export function coversGrant(current: AppGrant, required: AppGrant) {
@@ -46,8 +119,12 @@ export function webGrant(app: WebApp, action: unknown) {
   )
     return
   const input = action as Record<string, unknown>
-  const permission = appPermissions.find((p) => p === input.allow)
-  if (!permission || !app.requested_permissions.includes(permission)) return
+  const permission = input.allow
+  if (typeof permission !== 'string' || !app.requested_permissions.includes(permission)) return
+  const definition = app.permissionDefinitions?.find((d) => d.id === permission)
+  if (app.permissionDefinitions === undefined) {
+    if (!appPermissions.some((p) => p === permission)) return
+  } else if (!definition || definition.requires_scopes !== (permission === 'data.egress')) return
   const permissions = [...app.granted_permissions]
   const ids = app.granted_scopes.map((s) => s.id)
   let scope: AppScope | undefined
@@ -64,5 +141,5 @@ export function webGrant(app: WebApp, action: unknown) {
     granted_permissions: permissions,
     granted_scope_ids: ids,
   }
-  return { policy, permission, scope }
+  return { policy, permission, scope, definition }
 }
