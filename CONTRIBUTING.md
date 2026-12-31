@@ -34,9 +34,11 @@
 
 真实联调与 Windows 安装包请按[首发验收单](docs/webview-acceptance.md)另行记录。以下窗口测试不接入真实 Core。
 
-内嵌业务页通过 Playwright 上下文的 `page` 事件取得。用 Electron 的 `BrowserWindow.getAllWindows()` 确认只有主窗，核对 `WebContentsView` 边界随侧栏和窗口变化，旧票据不能隐藏或关闭新视图。查找、设置、账号菜单打开时视图隐藏，关闭后恢复且不重复 `ready()`。
+内嵌业务页通过 Playwright 上下文的 `page` 事件取得。用 Electron 的 `BrowserWindow.getAllWindows()` 确认只有主窗，核对 `WebContentsView` 边界随侧栏和窗口变化，旧票据不能隐藏或关闭新视图。查找、设置、账号及应用菜单打开时视图隐藏，关闭后恢复且不重复 `ready()`。核对无常驻顶栏、收起侧栏后的 `F6`、详情返回、目录故障下的菜单及取消重新加载保留编辑。
 
-先 `npm run build`，再运行 `npm run test:e2e -- tests/e2e/web*.spec.ts tests/e2e/apps.spec.ts`。空模板、[未内置应用及其升级](tests/e2e/web-generic.spec.ts)和自定义服务器拒绝流程不依赖本地缓存。窗口测试使用独立用户目录和模拟 HTTP；真实联调需另行授权。
+先 `npm run build`，再运行 `npm run test:e2e -- tests/e2e/web*.spec.ts tests/e2e/apps.spec.ts tests/e2e/essentials.spec.ts`。空模板、[未内置应用及其升级](tests/e2e/web-generic.spec.ts)和自定义服务器拒绝流程不依赖本地缓存。窗口测试使用独立用户目录和模拟 HTTP；真实联调需另行授权。
+
+[Essentials 回归](tests/e2e/essentials.spec.ts)：从[固定提交](https://github.com/eupho-project/eupho-essentials/tree/312351792286cecbcff954c0f87cfad8defdb976)按 `shared/runtime.py` 的 `archive` 规则，分别将交付清单中 `modules/records/web/` 和 `modules/processing/web/` 下的文件去掉对应前缀后归档。按[归档表](docs/webview-acceptance.md#准备与停止条件)放入 `.cache/<完整 SHA-256>.zip`，缺任一包跳过一条，不在 CI 下载。核对旧 ID 仍有个人授权时新模块零权限、阅读公式字体实际加载、任务和来源分权、撤回任务权限不影响阅读。合成目录及业务响应不证明新包已部署。
 
 动态权限（[Desktop #31](https://github.com/eupho-project/eupho-desktop/issues/31)）：运行 `npx vitest run tests/unit/web-apps.test.ts tests/unit/web-permission-hint.test.ts tests/unit/app-host.test.ts`，覆盖有无字典、坏定义隔离、完整策略、确认期间切号及声明变化、JSON / 附件的 403 提示。构建后运行 `npm run test:e2e -- tests/e2e/web-generic.spec.ts`，使用模拟受信实例、合成权限和原生确认替身，检查逐项授权、取消、保留旧权限和外发目标、并发撤权、主动刷新核对缺项与写入不重放。该组不需要外部 ZIP，不能替代真实 Core 和系统弹窗验收。
 

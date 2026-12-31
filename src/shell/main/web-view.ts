@@ -26,7 +26,7 @@ const resources = new Map([
   ['png', 'image/png'],
 ])
 const csp =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; frame-src 'none'; worker-src 'none'"
+  "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; img-src 'self' blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; frame-src 'none'; worker-src 'none'"
 
 function isolatedView(files: ReadonlyMap<string, Uint8Array>) {
   const partition = session.fromPartition(`web-${randomUUID()}`, { cache: false })
@@ -92,20 +92,14 @@ function isolatedView(files: ReadonlyMap<string, Uint8Array>) {
 }
 
 // The trusted desktop supplies CSS coordinates. Native child views use DIP, not
-// device pixels. Keep the host navigation and title bar outside the app surface.
+// device pixels. macOS traffic lights live in the rail; Windows overlays the top right.
 function place(parent: BrowserWindow, view: WebContentsView, bounds: unknown) {
   if (!bounds || typeof bounds !== 'object') {
     if (view.webContents.isFocused()) parent.webContents.focus()
     return view.setVisible(false)
   }
   const { x, y, width, height } = bounds as WebBounds
-  if (
-    ![x, y, width, height].every(Number.isFinite) ||
-    x < 56 ||
-    y < 44 ||
-    width <= 0 ||
-    height <= 0
-  )
+  if (![x, y, width, height].every(Number.isFinite) || x < 56 || y < 0 || width <= 0 || height <= 0)
     return view.setVisible(false)
   const [w, h] = parent.getContentSize()
   const zoom = parent.webContents.getZoomFactor()
@@ -113,7 +107,13 @@ function place(parent: BrowserWindow, view: WebContentsView, bounds: unknown) {
     top = Math.ceil(y * zoom)
   const right = Math.min(w!, Math.floor((x + width) * zoom))
   const bottom = Math.min(h!, Math.floor((y + height) * zoom))
-  if (right <= left || bottom <= top) return view.setVisible(false)
+  if (
+    left < (process.platform === 'darwin' ? 86 : 56) ||
+    (process.platform === 'win32' && top < 44) ||
+    right <= left ||
+    bottom <= top
+  )
+    return view.setVisible(false)
   view.setBounds({ x: left, y: top, width: right - left, height: bottom - top })
   if (!view.getVisible()) {
     view.setVisible(true)
@@ -303,7 +303,7 @@ export class WebAppView {
         handle.dirty = dirty
         send({ ...handle, kind: 'status' })
       },
-      () => send({ webTicket, kind: 'search' }),
+      (kind) => send({ webTicket, kind }),
     )
     const ready = new Promise<void>((resolve) => {
       wc.ipc.on('web:ready', (event) => {

@@ -17,6 +17,8 @@
 
 ## WebView 发行前验收
 
+2026-12-31 [无常驻应用顶栏 #34](https://github.com/eupho-project/eupho-desktop/issues/34)：业务页改由侧栏及 `F6` 打开可信应用菜单。macOS Electron 合成回归验证菜单、权限管理、重载确认和异常恢复；[Essentials 固定前端](tests/e2e/essentials.spec.ts)配模拟 Core 验证新 ID 独立授权、记录内嵌公式字体及处理任务读取。未验证新包真实部署、Windows 实机及安装包，仍按[验收单](docs/webview-acceptance.md)推进。
+
 2026-12-30 [动态权限适配 #31](https://github.com/eupho-project/eupho-desktop/issues/31)：已实现 Core 0.19 权限字典、旧实例回退、原生逐项确认和并发撤权后的手动核对。macOS [合成窗口回归](CONTRIBUTING.md#主程序-webview-回归)覆盖保留旧授权与外发范围、并发撤权及写操作不重放。[20003 实测](docs/webview-acceptance.md#动态权限字典与-records-11)确认 Core 0.19.0、11 项权限定义、Records #11 前端、空账号只读授权与类别查询。[Processing 联调](docs/webview-acceptance.md#processing-动态只读授权)仅批准非内置的 `processing.read`，任务和处理器查询成功，原件信息仍不可读。非空分页、真实写权限、系统确认操作及 Windows 实机仍待验，不作为阶段 8 完成依据。
 
 首发依据 [Server #168 的 dev0-3 / App 3.0](https://github.com/eupho-project/eupho-server/blob/c8491b8da8374ab55ebd96b7c62a3a9d4b1326c9/docs/proposals/webview.md#验收清单与待决项)，不把 T12 旧客户端兼容、旧环境部署或跨版本升级作为 Desktop 首发条件。仍须保护本机原件和待传任务，不跨实例补传或复用授权。

@@ -16,6 +16,7 @@ import { SettingsDialog, type SettingsGroup } from './SettingsDialog'
 import { AppCatalog, AppMark, useCatalog, webIssue } from './apps/AppCatalog'
 import { AppEditor } from './apps/AppEditor'
 import { WebSurface } from './apps/WebSurface'
+import { WebMenu } from './apps/WebMenu'
 import { ModuleSettings } from './ModuleSettings'
 import './workspace.css'
 
@@ -66,6 +67,7 @@ export function Workspace({
   const [opening, setOpening] = useState<AppSummary | null>(null)
   const [web, setWeb] = useState<{ app: AppSummary; handle?: WebHandle } | null>(null)
   const [managing, setManaging] = useState(false)
+  const [menuTicket, setMenuTicket] = useState<string | null>(null)
   const [accountOpen, setAccountOpen] = useState(false)
   const leaving = useRef(false)
   const canLeave = useRef(() => true)
@@ -80,11 +82,18 @@ export function Workspace({
   const transferring = /^[a-f0-9-]{36}$/.test(pending)
   const selected = page === 'library' ? library : page
   const enabled = catalog.items.filter((m) => m.enabled)
+  // A failed directory refresh may empty the list without invalidating the view.
+  const railApps =
+    web?.handle && !enabled.some((item) => item.id === web.app.id) ? [web.app, ...enabled] : enabled
+  const handle = web?.handle
+  const showingWeb = !!handle && !managing
+  const menuOpen = showingWeb && handle.webTicket === menuTicket
   const displayed = active?.app ?? web?.app ?? opening
   const activeName =
     displayed &&
     `${displayed.name}${web?.handle?.dirty ? ' · 未保存' : ''}${web?.handle?.title ? ` — ${web.handle.title}` : ''}`
-  const canSearch = !busy && !settings && !preferences && !view.editing
+  const canSearch = !busy && !settings && !preferences && !view.editing && !menuOpen
+  const canMenu = showingWeb && canSearch && !search && !accountOpen && !offline
   useLayoutEffect(() => {
     if (!web?.handle) return
     return window.ear.onWebEvent((event) => {
@@ -92,6 +101,8 @@ export function Workspace({
       if (event.kind === 'status') setWeb({ app: web.app, handle: event })
       else if (event.kind === 'search') {
         if (canSearch) setSearch(true)
+      } else if (event.kind === 'menu') {
+        if (canMenu) setMenuTicket(event.webTicket)
       } else if (event.kind === 'crash') {
         setManaging(false)
         setWeb({ app: web.app })
@@ -110,26 +121,24 @@ export function Workspace({
         if (event.kind === 'closed') void catalog.refresh()
       }
     })
-  }, [web, canSearch, feedback, catalog.refresh])
+  }, [web, canSearch, canMenu, feedback, catalog.refresh])
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (
-        !canSearch ||
-        e.isComposing ||
-        e.repeat ||
-        e.altKey ||
-        (!e.metaKey && !e.ctrlKey) ||
-        e.key.toLowerCase() !== 'k'
-      )
-        return
+      if (!canSearch || e.isComposing || e.repeat || e.altKey || e.shiftKey) return
       if (document.querySelector('dialog[open]') && !search) return
+      if (canMenu && e.key === 'F6' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault()
+        setMenuTicket(handle.webTicket)
+        return
+      }
+      if ((!e.metaKey && !e.ctrlKey) || e.key.toLowerCase() !== 'k') return
       e.preventDefault()
       accountPanel.current?.hidePopover()
       setSearch(!search)
     }
     document.addEventListener('keydown', shortcut)
     return () => document.removeEventListener('keydown', shortcut)
-  }, [canSearch, search])
+  }, [canSearch, search, canMenu, handle])
   function leave() {
     if (!canLeave.current()) return false
     if (file && !window.confirm('放弃本次导入？已填写的信息不会保留，源文件不会被修改。'))
@@ -207,6 +216,10 @@ export function Workspace({
     setPage('catalog')
     void catalog.refresh()
     feedback('应用或权限有变，请重新打开。')
+  }
+  function refreshApps() {
+    feedback('')
+    void catalog.refresh(true)
   }
   function openSettings(group: SettingsGroup) {
     if (!canLeave.current()) return
@@ -329,23 +342,45 @@ export function Workspace({
             <Icon name="capture" size={19} />
             <span className="rail-text">{titles.capture}</span>
           </button>
-          {user && catalog.supported && (
+          {user && (catalog.supported || showingWeb) && (
             <>
               <div className="group-label">我的应用</div>
-              {enabled.map((app) => (
-                <button
-                  key={app.id}
-                  aria-label={app.name}
-                  title={webIssue(app) ?? app.name}
-                  className="app-link"
-                  aria-current={displayed?.id === app.id ? 'page' : undefined}
-                  disabled={busy || offline}
-                  onClick={() => openApp(app)}
-                >
-                  <AppMark app={app} />
-                  <span className="rail-text">{app.name}</span>
-                </button>
-              ))}
+              {railApps.map((app) => {
+                const current = showingWeb && web?.app.id === app.id
+                return (
+                  <div key={app.id} className={current ? 'web-link' : undefined}>
+                    <button
+                      aria-label={app.name}
+                      aria-description={current && handle.dirty ? '未保存' : undefined}
+                      title={current ? (activeName ?? app.name) : (webIssue(app) ?? app.name)}
+                      className="app-link"
+                      aria-current={displayed?.id === app.id ? 'page' : undefined}
+                      disabled={busy || offline}
+                      onClick={() => openApp(app)}
+                    >
+                      <AppMark app={app} />
+                      <span className="rail-text">{app.name}</span>
+                      {current && handle.dirty && (
+                        <span className="dirty-mark" aria-hidden="true" />
+                      )}
+                    </button>
+                    {current && (
+                      <button
+                        className="web-menu-trigger"
+                        aria-label="应用菜单"
+                        title="应用菜单 (F6)"
+                        aria-haspopup="dialog"
+                        aria-expanded={menuOpen}
+                        aria-keyshortcuts="F6"
+                        disabled={busy || offline}
+                        onClick={() => setMenuTicket(handle.webTicket)}
+                      >
+                        <Icon name="more" />
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
               <button
                 className="add-app"
                 aria-label="添加应用"
@@ -456,88 +491,85 @@ export function Workspace({
           )}
         </footer>
       </div>
-      <div className="page" data-page={page}>
-        <header>
-          <div className="page-title">
-            {web && (
-              <button
-                className="plain"
-                aria-label="返回应用目录"
-                title="返回应用目录"
-                disabled={busy}
-                onClick={() => go('catalog')}
-              >
-                <Icon name="back" size={19} />
-              </button>
-            )}
-            {reviewing && (
-              <button
-                className="plain"
-                aria-label="返回资料库"
-                title="返回资料库"
-                disabled={busy}
-                onClick={() => go('library')}
-              >
-                <Icon name="back" size={19} />
-              </button>
-            )}
-            {displayed && <AppMark app={displayed} />}
-            <h1 title={activeName ?? undefined}>
-              {reviewing ? '未关联文件' : (activeName ?? titles[page])}
-            </h1>
-            {!user && <span className="guest">未登录</span>}
-          </div>
-          <div id="page-actions">
-            {web?.handle && (
-              <button
-                className="plain"
-                disabled={busy}
-                aria-expanded={managing}
-                onClick={() => {
-                  feedback('')
-                  setManaging(!managing)
-                  if (!managing) void catalog.refresh()
-                }}
-              >
-                {managing ? '返回应用' : '详情与权限'}
-              </button>
-            )}
-            {page === 'library' &&
-              (reviewing ? null : emptyLibrary ? (
-                <>
-                  <CheckFiles session={session} library={library} />
-                  {library === 'account' && <RefreshFiles remote={remote} />}
-                </>
-              ) : (
-                captureActions
-              ))}
-            {(page === 'catalog' || web?.handle) && user && !offline && !opening && (
-              <button
-                className="plain"
-                title={web ? '刷新应用信息与权限' : '刷新'}
-                disabled={busy || catalog.pending}
-                onClick={() => {
-                  feedback('')
-                  void catalog.refresh(true)
-                }}
-              >
-                <Icon name="refresh" size={16} />
-                刷新
-              </button>
-            )}
-            {page === 'sync' && user && (
-              <button
-                className="plain"
-                disabled={busy || view.editing}
-                onClick={() => openSettings('receiver')}
-                aria-haspopup="dialog"
-              >
-                <Icon name="settings" size={16} />
-                自动上传设置
-              </button>
-            )}
-          </div>
-        </header>
+      <div className="page" data-page={page} data-web={showingWeb}>
+        {!showingWeb && (
+          <header>
+            <div className="page-title">
+              {web && (
+                <button
+                  className="plain"
+                  aria-label="返回应用目录"
+                  title="返回应用目录"
+                  disabled={busy}
+                  onClick={() => go('catalog')}
+                >
+                  <Icon name="back" size={19} />
+                </button>
+              )}
+              {reviewing && (
+                <button
+                  className="plain"
+                  aria-label="返回资料库"
+                  title="返回资料库"
+                  disabled={busy}
+                  onClick={() => go('library')}
+                >
+                  <Icon name="back" size={19} />
+                </button>
+              )}
+              {displayed && <AppMark app={displayed} />}
+              <h1 title={activeName ?? undefined}>
+                {reviewing ? '未关联文件' : (activeName ?? titles[page])}
+              </h1>
+              {!user && <span className="guest">未登录</span>}
+            </div>
+            <div id="page-actions">
+              {web?.handle && (
+                <button
+                  className="plain"
+                  disabled={busy}
+                  onClick={() => {
+                    feedback('')
+                    setManaging(false)
+                  }}
+                >
+                  返回应用
+                </button>
+              )}
+              {page === 'library' &&
+                (reviewing ? null : emptyLibrary ? (
+                  <>
+                    <CheckFiles session={session} library={library} />
+                    {library === 'account' && <RefreshFiles remote={remote} />}
+                  </>
+                ) : (
+                  captureActions
+                ))}
+              {(page === 'catalog' || web?.handle) && user && !offline && !opening && (
+                <button
+                  className="plain"
+                  title={web ? '刷新应用信息与权限' : '刷新'}
+                  disabled={busy || catalog.pending}
+                  onClick={refreshApps}
+                >
+                  <Icon name="refresh" size={16} />
+                  刷新
+                </button>
+              )}
+              {page === 'sync' && user && (
+                <button
+                  className="plain"
+                  disabled={busy || view.editing}
+                  onClick={() => openSettings('receiver')}
+                  aria-haspopup="dialog"
+                >
+                  <Icon name="settings" size={16} />
+                  自动上传设置
+                </button>
+              )}
+            </div>
+          </header>
+        )}
         <div className="content" key={active?.ticket ?? selected}>
           {offline && (
             <aside className="offline-note">
@@ -665,7 +697,9 @@ export function Workspace({
                 {catalog.issue && <div role="alert">{catalog.issue}</div>}
                 <WebSurface
                   ticket={web.handle.webTicket}
-                  hidden={!!settings || !!preferences || search || accountOpen || offline}
+                  hidden={
+                    !!settings || !!preferences || search || accountOpen || menuOpen || offline
+                  }
                 />
               </>
             ))}
@@ -686,6 +720,22 @@ export function Workspace({
         </div>
         <Warning />
       </div>
+      {menuOpen && web && (
+        <WebMenu
+          app={web.app}
+          handle={handle}
+          refreshing={catalog.pending}
+          close={() => setMenuTicket(null)}
+          manage={() => {
+            feedback('')
+            setManaging(true)
+            void catalog.refresh()
+          }}
+          refresh={refreshApps}
+          reload={() => void navigate(() => startApp(web.app))}
+          exit={() => go('catalog')}
+        />
+      )}
       {search && canSearch && (
         <QuickFind
           snapshot={snapshot}

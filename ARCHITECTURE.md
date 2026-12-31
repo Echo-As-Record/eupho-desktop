@@ -57,7 +57,9 @@ Desktop 负责导航、身份、目录、授权、运行环境和生命周期。
 - 取消移除或授权变更本身不销毁页面。用户确认并通过会话复核后，在发送变更前使旧页面失效，不依赖写入回执。个人授权列表独立复核已打开页面：缺项、停用或已批准上限不再覆盖页面权限时关闭，即使在线目录暂时不可用；不拿个人撤销修订与在线策略修订比较。
 - [网络适配](src/infrastructure/http/index.ts)校验附件响应及实际长度；[内存解包](src/infrastructure/web-bundle/index.ts)核对 SHA-256、ZIP32 目录、路径、文件类型、CRC 及实际解压大小，不落盘。仅 Store / Deflate，包与单文件各 32 MiB、总计 128 MiB、4096 项。全包通过并复核资格后才启动。
 - [内嵌宿主](src/shell/main/web-view.ts)在主窗口挂载单个 `WebContentsView`，不新建业务窗口。每次新建临时分区，只服务已验证资源，拒绝外部导航、弹窗、设备权限与下载。使用沙箱和专用 [preload](src/shell/preload/web.ts)，不暴露桌面 `window.ear`。首次显示等待 `ready()` 和有效布局，不试调方法。
-- [工作台占位区](src/ui/apps/WebSurface.tsx)报告侧栏右侧、标题下方的 CSS 坐标，主进程按主窗缩放转换为 DIP 并限制范围。仅可信工作台主帧可按当前视图票据布局和请求离开。原生视图在 DOM 上层，查找、设置、账号菜单及权限管理期间隐藏，不重建。销毁时移除视图并显式关闭其 `webContents`；业务渲染进程丢失后由工作台提供手动重试。
+- [工作台占位区](src/ui/apps/WebSurface.tsx)报告侧栏右侧的 CSS 坐标，业务页不设常驻宿主顶栏。主进程按主窗缩放转换为 DIP 并限制范围：macOS 窗口按钮留在左侧栏内，Windows 在视图上方保留系统窗口控件区域。仅可信工作台主帧可按当前视图票据布局和请求离开。
+- [应用菜单](src/ui/apps/WebMenu.tsx)由侧栏或 `F6` 呼出，绑定当前票据，显示目录名称与模块 ID，页面标题只作补充。目录暂不可用时保留当前入口。重新加载先走正常离开确认，再重新核验并创建新视图，不直接刷新网页。原生视图在 DOM 上层，查找、设置、账号及应用菜单、权限管理期间隐藏，不重建。销毁时移除视图并显式关闭其 `webContents`；业务渲染进程丢失后由工作台提供手动重试。
+- 业务页响应头只在 `font-src` 允许 `data:`，供随包样式内嵌的离线字体使用，不接受外部字体；脚本和样式仍限同源，图片仍限同源及 `blob:`。不改变工作台 CSP、资源扩展名或 Bridge。
 - 分区不持久化，也不与主窗口共享；同一实例、账号、模块重开同样不继承存储。CSP 禁用连接、子帧及 Worker；权限策略和会话处理器拒绝设备、位置和屏幕共享。业务主帧在应用脚本之前禁用 `RTCPeerConnection`、其 WebKit 别名和 `WebTransport`，视图同时限制非代理 UDP。这是针对受审应用的多层限制，不是系统级断网保证。子帧不直接注入 Bridge；同源内容仍按应用自身代码对待。
 - Bridge 支持 `ready()`、JSON 调用、Blob 接收、临时存储标识和主题事件。只转发显式导出且全部权限和范围均获批准的方法；空导出不允许任何调用。调用前后复核会话、启用状态、契约与授权修订。未实现远端撤权实时推送、持久分区或崩溃后草稿恢复，不能用现有隔离措施推断任意第三方脚本均可安全运行。
 - [业务错误](src/infrastructure/http/web-apps.ts)仅接受 `dev0-3` 应用调用的 `422 application/problem+json`，要求正文状态一致、完整 `type` 为 `https://example.com/problems/app-error` 且符合 [Core AppFailure](https://github.com/eupho-project/eupho-server/blob/f65656a626abd845ccbb9db13959362b038b85dc/src/eupho_core/modules/models.py)。像成功结果一样复核资格后，仅向调用页投影 `source: 'app'`、`code`、`message` 和可选 `details`。其他错误属平台；业务数据不能发起授权或重试。调用前拒绝和明确的参数校验错误可标为 `not_started`；交付后断流、无法辨别的 422 或复核失败不推断未执行，不自动重放。JSON `202` 原样交付业务对象，只表示已受理，附件仍限 `200`。
