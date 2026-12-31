@@ -60,6 +60,39 @@ async function launch() {
   }
 }
 
+test('宿主 CSP 仅为字体接受 data:，不允许内嵌图片、外部字体或网络连接', async () => {
+  const { app, open } = await launch()
+  try {
+    const web = await open(1)
+    // This fixture supplies no meta policy. Inspect the actual response policy
+    // via a local blocked image, without issuing any external request.
+    await web.evaluate(() => {
+      document.addEventListener('securitypolicyviolation', (event) => {
+        if (event.effectiveDirective === 'img-src')
+          document.body.dataset.policy = event.originalPolicy
+      })
+      const image = new Image()
+      image.src = 'data:image/png;base64,AA=='
+      document.body.append(image)
+    })
+    await expect(web.locator('body')).toHaveAttribute('data-policy', /font-src data:/)
+    const rules = (await web.locator('body').getAttribute('data-policy'))!
+      .split(';')
+      .map((rule) => rule.trim())
+    expect(rules.filter((rule) => rule.includes('data:'))).toEqual(['font-src data:'])
+    expect(rules).toEqual(
+      expect.arrayContaining([
+        "default-src 'none'",
+        "connect-src 'none'",
+        "script-src 'self'",
+        "style-src 'self'",
+      ]),
+    )
+  } finally {
+    await app.close()
+  }
+})
+
 test('通用宿主：新应用零权限启用，单独授权，换包重开及撤权清屏', async () => {
   const { app, button, row, state, open } = await launch()
   try {
@@ -69,6 +102,7 @@ test('通用宿主：新应用零权限启用，单独授权，换包重开及�
     expect(await invoke(first, 'browse')).toBe('method-not-exported')
     expect(await state()).toEqual({ calls: ['welcome'], grants: [[]], prompts: [] })
 
+    await button('应用菜单').click()
     await button('详情与权限').click()
     await row.getByRole('button', { name: '允许查看文件信息' }).click()
     await expect.poll(() => first.isClosed()).toBe(true)
@@ -78,11 +112,13 @@ test('通用宿主：新应用零权限启用，单独授权，换包重开及�
     expect(await invoke(granted, 'read_file')).toBe('permission-denied')
 
     await app.evaluate(() => (globalThis as typeof globalThis & Probe).inventory.upgrade())
-    await button('刷新').click()
+    await button('应用菜单').click()
+    await button('刷新应用信息与权限').click()
     await expect.poll(() => granted.isClosed()).toBe(true)
     const upgraded = await open(2)
     expect(await invoke(upgraded, 'count_files')).toEqual({ count: 3 })
     expect(await invoke(upgraded, 'send_count')).toBe('permission-denied')
+    await button('应用菜单').click()
     await button('详情与权限').click()
     await row.getByRole('button', { name: '撤回授权' }).click()
     await expect.poll(() => upgraded.isClosed()).toBe(true)
@@ -104,6 +140,7 @@ test('动态权限：取消、保留旧授权与外发范围、写入不重放�
     await button('刷新').click()
     const first = await open(2)
     expect(await invoke(first, 'revise')).toBe('permission-denied')
+    await button('应用菜单').click()
     await button('详情与权限').click()
     const allow = row.getByRole('button', { name: '允许修订条目', exact: true })
     await expect(allow).toBeEnabled()
@@ -144,6 +181,7 @@ test('动态权限：取消、保留旧授权与外发范围、写入不重放�
     const approved = await open(2)
     expect((await state()).calls).toEqual([])
     expect(await invoke(approved, 'revise')).toEqual({ revised: true })
+    await button('应用菜单').click()
     await button('详情与权限').click()
     await row.getByRole('button', { name: '撤回授权' }).click()
     await expect.poll(() => approved.isClosed()).toBe(true)
@@ -211,7 +249,8 @@ test('T05 逐项确认新版外发范围；目录不可用时个人授权同 ID 
     await app.evaluate(() => {
       ;(globalThis as typeof globalThis & Probe).inventory.changedTarget = true
     })
-    await button('刷新').click()
+    await button('应用菜单').click()
+    await button('刷新应用信息与权限').click()
     await expect.poll(() => web.isClosed()).toBe(true)
     expect(await state()).toEqual({
       calls: ['send_count'],

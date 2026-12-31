@@ -143,6 +143,10 @@ const fault = (app: ElectronApplication, mode: string) =>
 const downloads = (app: ElectronApplication) =>
   app.evaluate(() => (globalThis as typeof globalThis & Probe).webProbe.downloads)
 const refresh = (page: Page) => page.getByRole('button', { name: '刷新', exact: true }).click()
+async function webAction(page: Page, name: string) {
+  await button(page, '应用菜单').click()
+  await button(page, name).click()
+}
 const oldOpen = (page: Page) =>
   page.evaluate(() => window.ear.appOpen('example.blank.main', 'a'.repeat(64)))
 
@@ -174,7 +178,7 @@ test('T05 取消移除保留未保存页面和临时存储', async () => {
     })
     await expect.poll(() => appTitle(page)).toContain('未保存')
     const row = card(page, '空白应用')
-    await button(page, '详情与权限').click()
+    await webAction(page, '详情与权限')
     await row.getByRole('button', { name: '移除应用' }).click()
     await expect(page.getByText('已取消。', { exact: true })).toBeVisible()
     await expect(row.getByRole('button', { name: '移除应用' })).toBeEnabled()
@@ -187,7 +191,7 @@ test('T05 取消移除保留未保存页面和临时存储', async () => {
 test('T05 目录故障本身不关闭页面，但个人授权已移除时仍须清屏', async () => {
   await launch(async (page, app) => {
     const web = await open(page, app, '空白应用')
-    await button(page, '详情与权限').click()
+    await webAction(page, '详情与权限')
     await fault(app, 'catalog')
     await refresh(page)
     await expect(page.getByRole('alert')).toContainText('应用加载失败')
@@ -206,7 +210,7 @@ test('T06 同修订换包关闭旧页面，保留移除入口；不兼容的 des
     const web = await open(page, app, '空白应用')
     const row = card(page, '空白应用')
     await fault(app, 'changed-hash')
-    await refresh(page)
+    await webAction(page, '刷新应用信息与权限')
     await expect.poll(() => web.isClosed()).toBe(true)
     await expect(row.getByRole('button', { name: '打开' })).toBeEnabled()
     await expect(row.getByRole('button', { name: '移除应用' })).toBeEnabled()
@@ -228,7 +232,7 @@ test('T06 卸载后同 ID 重装拒绝旧修订，手动重开才重新下载且
     const web = await open(page, app, '空白应用')
     await web.evaluate(() => localStorage.setItem('old', 'yes'))
     await fault(app, 'removed')
-    await refresh(page)
+    await webAction(page, '刷新应用信息与权限')
     await expect.poll(() => web.isClosed()).toBe(true)
     await expect(card(page, '空白应用')).toHaveCount(0)
     await fault(app, 'reinstalled')
@@ -269,10 +273,10 @@ test('目录和下载失败可手动恢复，下载期间授权或应用修订�
 
 const prompts = (app: ElectronApplication) =>
   app.evaluate(() => (globalThis as typeof globalThis & Probe).webProbe.prompts)
-const appTitle = (page: Page) => page.locator('.page-title h1').textContent()
+const appTitle = (page: Page) => page.locator('.web-link .app-link').getAttribute('title')
 
 // DevTools keyboard injection bypasses Electron's before-input-event.
-function shortcut(app: ElectronApplication, command: 'back' | '=' | '0' | 'k') {
+function shortcut(app: ElectronApplication, command: 'back' | '=' | '0' | 'k' | 'F6') {
   return app.evaluate(({ BrowserWindow, WebContentsView }, command) => {
     const win = BrowserWindow.getAllWindows()[0]!
     const wc = win.contentView.children.find((v) => v instanceof WebContentsView)!.webContents
@@ -282,7 +286,7 @@ function shortcut(app: ElectronApplication, command: 'back' | '=' | '0' | 'k') {
     const keyCode = command === 'back' ? (mac ? '[' : 'Left') : command
     const modifier = mac ? 'meta' : command === 'back' ? 'alt' : 'control'
     for (const type of ['keyDown', 'keyUp'] as const)
-      wc.sendInputEvent({ type, keyCode, modifiers: [modifier] })
+      wc.sendInputEvent({ type, keyCode, modifiers: command === 'F6' ? [] : [modifier] })
   }, command)
 }
 
@@ -303,6 +307,9 @@ test('T09 单一主窗口：视图跟随侧栏和窗口，搜索、设置、账�
     }
     await expect.poll(fits).toBe(true)
     const initial = (await surface(app)).bounds!
+    await expect(page.locator('.page > header')).toHaveCount(0)
+    if (process.platform === 'win32') expect(initial.y).toBeGreaterThanOrEqual(44)
+    else expect(initial.y).toBe(0)
     expect(await page.evaluate(() => window.ear.webLayout('stale', null))).toEqual({
       ok: true,
       value: false,
@@ -315,6 +322,20 @@ test('T09 单一主窗口：视图跟随侧栏和窗口，搜索、设置、账�
     await button(page, '收起侧栏').click()
     await expect.poll(async () => (await surface(app)).bounds!.width).toBeGreaterThan(initial.width)
     await expect.poll(fits).toBe(true)
+    await expect(button(page, '应用菜单')).toBeInViewport()
+    await shortcut(app, 'F6')
+    const menu = page.getByRole('dialog', { name: '应用菜单' })
+    await expect(menu).toContainText('example.blank.main')
+    await expect.poll(() => surface(app)).toMatchObject({ visible: false })
+    await page.keyboard.press('Escape')
+    await expect.poll(() => surface(app)).toMatchObject({ visible: true })
+    await button(page, '应用菜单').focus()
+    await page.keyboard.press('Enter')
+    await expect(menu).toBeVisible()
+    await button(page, '详情与权限').click()
+    await expect(card(page, '空白应用')).toBeVisible()
+    await button(page, '返回应用').click()
+    await expect.poll(() => surface(app)).toMatchObject({ visible: true })
     await button(page, '展开侧栏').click()
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(840, 660))
     await expect.poll(async () => (await surface(app)).bounds!.width).toBeLessThan(initial.width)
@@ -334,6 +355,36 @@ test('T09 单一主窗口：视图跟随侧栏和窗口，搜索、设置、账�
     )
     await button(page, '资料库').click()
     await expect.poll(() => surface(app)).toMatchObject({ windows: 1, count: 0 })
+  })
+})
+
+test('T09 目录故障保留应用菜单；重新加载先保护编辑，再重新校验并隔离存储', async () => {
+  await launch(async (page, app) => {
+    const web = await open(page, app, '空白应用')
+    await web.evaluate(() => {
+      localStorage.setItem('old', 'draft')
+      ;(window as unknown as Lifecycle).eupho.setDirty(true)
+    })
+    await expect(page.locator('.dirty-mark')).toBeVisible()
+    await fault(app, 'catalog')
+    await webAction(page, '刷新应用信息与权限')
+    await expect(page.getByRole('alert')).toContainText('应用加载失败')
+    await webAction(page, '重新加载应用')
+    await expect.poll(() => prompts(app)).toEqual([['放弃更改并关闭', 0, 0]])
+    expect(await downloads(app)).toBe(1)
+    expect(await web.evaluate(() => localStorage.getItem('old'))).toBe('draft')
+    await fault(app, '')
+    await webAction(page, '刷新应用信息与权限')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await app.evaluate(() => {
+      ;(globalThis as typeof globalThis & Probe).webProbe.discard = true
+    })
+    await button(page, '应用菜单').click()
+    const next = await open(page, app, '空白应用', button(page, '重新加载应用'))
+    expect(web.isClosed()).toBe(true)
+    expect(await downloads(app)).toBe(2)
+    expect(await next.evaluate(() => localStorage.getItem('old'))).toBeNull()
+    expect(await calls(app)).toEqual([])
   })
 })
 
@@ -423,7 +474,7 @@ test('T09 返回先交给页面，未保存由宿主确认，取消保留，清�
     await expect(web.locator('body')).toHaveAttribute('data-close', 'false')
     await web.evaluate(() => (window as unknown as Lifecycle).eupho.setDirty(false))
     await expect.poll(() => appTitle(page)).toBe('空白应用 — 编辑页')
-    await button(page, '返回应用目录').click()
+    await webAction(page, '返回应用目录')
     await expect.poll(() => web.isClosed()).toBe(true)
     expect(await prompts(app)).toHaveLength(1)
     expect(await calls(app)).toEqual([])
@@ -472,6 +523,7 @@ test('T09 关闭回执丢失时合并重复请求，允许等待或强制关闭�
       // Simulate a lost renderer acknowledgement without blocking a real process.
       win.webContents.ipc.removeAllListeners('web:ack')
     })
+    await button(page, '应用菜单').click()
     const back = button(page, '返回应用目录')
     await back.evaluate((node: HTMLButtonElement) => {
       node.click()
@@ -482,7 +534,7 @@ test('T09 关闭回执丢失时合并重复请求，允许等待或强制关闭�
     await app.evaluate(() => {
       ;(globalThis as typeof globalThis & Probe).webProbe.discard = true
     })
-    await back.click()
+    await webAction(page, '返回应用目录')
     await expect.poll(() => web.isClosed()).toBe(true)
     expect(await prompts(app)).toHaveLength(2)
     const lost = await open(page, app, '空白应用')
@@ -524,7 +576,7 @@ test('同一宿主内 Records #2 升级到 #4：替换页面、新版默认隐�
     await expect(old.locator('article time small')).toHaveCount(1)
     await old.evaluate(() => localStorage.setItem('previous', 'synthetic'))
     await app.evaluate(() => (globalThis as typeof globalThis & Probe).webProbe.upgradeRecords())
-    await refresh(page)
+    await webAction(page, '刷新应用信息与权限')
     await expect.poll(() => old.isClosed()).toBe(true)
     await expect(page.getByRole('heading', { name: '记录', exact: true })).toBeVisible()
     expect(
@@ -628,7 +680,7 @@ test('T05 Records 取消撤权保留页面；目录故障期间个人授权缩�
     await app.evaluate(() => {
       ;(globalThis as typeof globalThis & Probe).webProbe.allow = false
     })
-    await button(page, '详情与权限').click()
+    await webAction(page, '详情与权限')
     await row.getByRole('button', { name: '撤回授权' }).click()
     await expect(page.getByText('已取消。', { exact: true })).toBeVisible()
     await expect(row.getByRole('button', { name: '撤回授权' })).toBeEnabled()
@@ -653,7 +705,7 @@ test('Records #2 固定归档：授权、窄屏大字与主题、翻页、按日
     await expect(denied.getByRole('status')).toContainText('无法访问记录')
     expect(await calls(app)).toEqual([])
     const row = card(page, title)
-    await button(page, '详情与权限').click()
+    await webAction(page, '详情与权限')
     await row.getByRole('button', { name: '允许读取记录' }).click()
     await expect(page.getByText('已取消。', { exact: true })).toBeVisible()
     await expect(row.getByRole('button', { name: '允许读取记录' })).toBeEnabled()
@@ -685,13 +737,13 @@ test('Records #2 固定归档：授权、窄屏大字与主题、翻页、按日
       arguments: { start: expect.any(String), end: expect.any(String) },
     })
     await app.evaluate(() => (globalThis as typeof globalThis & Probe).webProbe.revokeRecords())
-    await refresh(page)
+    await webAction(page, '刷新应用信息与权限')
     await expect.poll(() => web.isClosed()).toBe(true)
     await row.getByRole('button', { name: '允许读取记录' }).click()
     await expect(row.getByRole('button', { name: '撤回授权' })).toBeEnabled()
     const reopened = await open(page, app, title)
     await expect(reopened.getByText('第一条合成记录')).toBeVisible()
-    await button(page, '详情与权限').click()
+    await webAction(page, '详情与权限')
     await row.getByRole('button', { name: '撤回授权' }).click()
     await expect.poll(() => reopened.isClosed()).toBe(true)
     await expect(row.getByRole('button', { name: '允许读取记录' })).toBeVisible()
@@ -710,7 +762,7 @@ test('活动时间线：先授权再按时段读取、展开依据、撤权关�
     const denied = await open(page, app, title)
     await expect(denied.getByText(/允许读取记录/)).toBeVisible()
     expect(await calls(app)).toEqual([])
-    await button(page, '详情与权限').click()
+    await webAction(page, '详情与权限')
     const row = card(page, title)
     await app.evaluate(() => {
       ;(globalThis as typeof globalThis & Probe).webProbe.allow = true
@@ -723,7 +775,7 @@ test('活动时间线：先授权再按时段读取、展开依据、撤权关�
     await view.getByLabel('时段', { exact: true }).selectOption('2')
     await expect.poll(async () => (await calls(app)).length).toBe(2)
     await expect(view.locator('time')).toContainText('06:00')
-    await button(page, '详情与权限').click()
+    await webAction(page, '详情与权限')
     await row.getByRole('button', { name: '撤回授权' }).click()
     await expect.poll(() => view.isClosed()).toBe(true)
   })

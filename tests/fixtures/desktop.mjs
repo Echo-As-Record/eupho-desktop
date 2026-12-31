@@ -10,6 +10,7 @@ import { TEST_ORIGIN, testTargets } from '../../dist/contracts/desktop.js'
 import { createAppsFixture } from './apps.mjs'
 import { webFixture } from './web.mjs'
 import { genericFixture } from './web-generic.mjs'
+import { essentialsFixture } from './essentials.mjs'
 const { Response } = globalThis
 const user = { id: 1, username: 'test_user', display_name: 'Test', is_admin: false }
 const token = 'synthetic-session'
@@ -31,20 +32,23 @@ const previous = testTargets[1]
 const legacyAlt = process.env.EAR_FAKE_STATE === 'legacy-alt'
 const generic = process.env.EAR_FAKE_STATE === 'web-generic'
 const webSettings = process.env.EAR_FAKE_STATE === 'web-settings'
-const web = process.env.EAR_FAKE_STATE === 'web' || generic || webSettings
+const essentials = process.env.EAR_FAKE_STATE === 'essentials'
+const web = process.env.EAR_FAKE_STATE === 'web' || generic || webSettings || essentials
 const sessions = [{ user, token }]
 if (webSettings)
   sessions.push({
     user: { ...user, id: 2, username: 'other_user', display_name: 'Other' },
     token: 'synthetic-other-session',
   })
-const apps = generic
-  ? genericFixture()
-  : web
-    ? webFixture(webSettings)
-    : process.env.EAR_FAKE_STATE === 'apps'
-      ? createAppsFixture()
-      : null
+const apps = essentials
+  ? essentialsFixture()
+  : generic
+    ? genericFixture()
+    : web
+      ? webFixture(webSettings)
+      : process.env.EAR_FAKE_STATE === 'apps'
+        ? createAppsFixture()
+        : null
 dialog.showSaveDialog = async () => ({
   canceled: false,
   filePath: path.join(app.getPath('userData'), 'verified.m4a'),

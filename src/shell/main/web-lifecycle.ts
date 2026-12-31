@@ -9,7 +9,7 @@ export function bindWebLifecycle(
   controller: AbortController,
   valid: (event: Electron.IpcMainEvent) => boolean,
   status: (title: string, dirty: boolean) => void,
-  search: () => void,
+  shortcut: (kind: 'search' | 'menu') => void,
 ) {
   const wc = view.webContents
   const { signal } = controller
@@ -100,7 +100,12 @@ export function bindWebLifecycle(
     const primary = mac ? input.meta && !input.control : input.control && !input.meta
     if (primary && !input.alt && !input.shift && input.key.toLowerCase() === 'k') {
       event.preventDefault()
-      if (!input.isAutoRepeat) search()
+      if (!input.isAutoRepeat) shortcut('search')
+      return
+    }
+    if (input.key === 'F6' && !input.alt && !input.shift && !input.control && !input.meta) {
+      event.preventDefault()
+      if (!input.isAutoRepeat) shortcut('menu')
       return
     }
     if (primary && !input.alt && ['+', '=', '-', '0'].includes(input.key)) {

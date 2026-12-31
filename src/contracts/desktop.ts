@@ -150,7 +150,10 @@ export type WebHandle = { webTicket: string; title: string; dirty: boolean }
 export type WebBounds = { x: number; y: number; width: number; height: number }
 export type WebEvent =
   | (WebHandle & { kind: 'status' })
-  | { webTicket: string; kind: 'search' | 'closed' | 'invalidated' | 'crash' | 'permission-review' }
+  | {
+      webTicket: string
+      kind: 'search' | 'menu' | 'closed' | 'invalidated' | 'crash' | 'permission-review'
+    }
 
 export interface DesktopBridge {
   state(): Promise<Reply<Snapshot>>

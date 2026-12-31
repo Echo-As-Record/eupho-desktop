@@ -146,6 +146,45 @@
   color: var(--muted);
   font-size: 13px;
 }
+.web-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  align-items: center;
+  border-radius: 7px;
+  background: var(--selected);
+  margin-block: 2px;
+}
+.sidebar nav .web-link button {
+  margin: 0;
+  min-width: 0;
+}
+.sidebar nav .web-menu-trigger {
+  justify-content: center;
+  padding: 0;
+  min-height: 32px;
+}
+.sidebar nav .web-menu-trigger > svg {
+  color: var(--green);
+}
+.web-link .app-link {
+  position: relative;
+}
+.dirty-mark {
+  position: absolute;
+  top: 5px;
+  left: 23px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 2px var(--selected);
+}
+.workspace[data-collapsed='true'] .web-link {
+  grid-template-columns: minmax(0, 1fr);
+}
+.workspace[data-collapsed='true'] .dirty-mark {
+  left: calc(50% + 5px);
+}
 .sidebar .sync-link small {
   margin: 0 0 0 auto;
   font-size: 11px;
@@ -307,6 +346,9 @@
   padding: 9px var(--gutter);
   gap: 12px;
   justify-content: space-between;
+}
+.page[data-web='true'] {
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 .page-title {
   gap: 11px;
@@ -721,6 +763,47 @@ kbd {
   color: var(--ink);
   overflow: hidden;
 }
+.web-menu {
+  width: min(340px, 88vw);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  background: var(--surface);
+  color: var(--ink);
+}
+.web-menu > div {
+  padding: 8px;
+}
+.web-menu header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 8px 4px 12px 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.web-menu code,
+.web-menu small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 4px;
+}
+.web-menu header div span {
+  margin-left: 8px;
+  color: var(--amber);
+  font-size: 12px;
+}
+.web-menu > div > button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+}
+.web-menu::backdrop,
 .quick-find::backdrop {
   background: #131c293b;
 }
@@ -851,6 +934,14 @@ main[data-titlebar='mac'] {
    actual display scale and keep the toolbar clear before the first resize. */
 main[data-titlebar='windows'] {
   --caption-width: clamp(138px, calc(100vw - env(titlebar-area-width, 0px)), 180px);
+  .page[data-web='true'] {
+    grid-template-rows: max(44px, env(titlebar-area-height, 44px)) minmax(0, 1fr) auto;
+  }
+  .page[data-web='true']::before {
+    content: '';
+    margin-right: var(--caption-width);
+    -webkit-app-region: drag;
+  }
   .page > header {
     padding-right: calc(var(--caption-width) + 12px);
   }
