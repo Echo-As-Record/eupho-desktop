@@ -39,6 +39,22 @@
 
 ## 20003 真实联调记录
 
+### Essentials 双应用与无常驻顶栏
+
+2026-12-31，Desktop [`bcfecf3`](https://github.com/eupho-project/eupho-desktop/commit/bcfecf3132a26f61a767707b2e076616d950c053)，macOS 26.7.3 arm64、Electron 45.8.2 开发构建。全新隔离用户目录和普通测试账号，不记住登录，初始原件、传输任务和个人应用授权为空，自动上传和清理关闭。自动化操作工作台和真实应用页面，原生确认由脚本代答。仅访问 20003，实例 ID 匹配，`normal`、Core 0.20.0、`dev0-3`，后端部署 SHA 未核实。
+
+目录有 11 项权限定义及以下两个应用，均为 0.1.0、Runtime 1.0。Records 五次、Processing 三次实际下载的长度及 SHA-256 均与目录和[上表](#准备与停止条件)的 [Essentials #3 固定源码](https://github.com/eupho-project/eupho-essentials/tree/312351792286cecbcff954c0f87cfad8defdb976)独立复算值相符。
+
+| 模块 | `app_revision` | 初始 `policy_revision` |
+| --- | --- | --- |
+| `eupho.essentials.records` | `5a890e22d51e9e5b5b2eccaa3dd8d7129049b88bb914d1bff46f0d31c3e861a1` | `3c28ccce31c9fccb99856263ec62160712ab85bd1de2cd78caafb8c9f7f2ffd1` |
+| `eupho.essentials.processing` | `65e714ce26951d8c180359d0bea318b9d9cbc4ae22cd3e081b7c025f88719426` | `be653fac5faa9c37ba52e129a266ae5360d0b673bbd941811fe0f51e0acd5e64` |
+
+- 两应用零权限添加。未授权时本地拒绝，零业务转发。业务页没有常驻宿主顶栏，占位区从 `y=0` 开始。收起侧栏后菜单显示相应完整 ID，原生视图隐藏，`Esc` 恢复。展开侧栏后从菜单进入「详情与权限」。
+- Records 首次取消未写入，页面保留。只批准 `records.read` 后关页，不重放。重开、查类别、选今天、刷新应用信息与权限、重新加载。目录刷新保留页面，重新加载关闭旧页、重新下载。含后续重开共四次 `browse`、四次 `histogram` 和一次 `record_types`，全部 200；空账号无记录和类别，每次分布返回 1440 个分钟桶、合计零条。
+- 侧栏切换至 Processing，只批准 `processing.read`。查看在线处理器、切换排序、刷新，三次 `tasks` 均 200、零条，两次 `processors` 均 200、各五项。`source` 未获原件元数据权限，仍在本地拒绝。撤回 Processing 后重开 Records 仍能读取，再撤回 Records。两应用各自撤权后旧页关闭，重开均不转发业务调用。
+- 移除两项个人授权均为 204，复查列表为空，远端退出 204。账号留在测试服，未上传原件、创建任务或修改部署。旧授权隔离、非空公式及任务只做了[合成回归](../tests/e2e/essentials.spec.ts)，未在真实账号验证；非空分页、原生弹窗人工操作、Windows 实机及安装包仍待验。
+
 ### Processing 动态只读授权
 
 2026-12-30，Desktop [`db0dbf1`](https://github.com/eupho-project/eupho-desktop/commit/db0dbf1059561f4b26a0f5cbc67ec86ae7d8e763)，macOS 26.7.3 arm64、Electron 45.8.2 开发构建。全新隔离用户目录和普通测试账号，不记住登录，初始个人应用授权、原件及传输任务均为空，自动上传和清理关闭。自动化操作真实工作台和内嵌页面，系统确认由脚本代答。仅访问 20003，实例 ID 匹配，`normal`、Core 0.19.0、`dev0-3`，部署 SHA 未核实。
